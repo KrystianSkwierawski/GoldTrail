@@ -1,5 +1,5 @@
-# Praca nad Szlakiem Złota
+# Working on Gold Trail
 
-Zmiany w dodatku, testy i commity wykonuj w repozytorium. Kopię w katalogu AddOns WoW Forever aktualizuj wyłącznie na wyraźną prośbę użytkownika o instalację lub aktualizację w grze. Gdy użytkownik pyta, czy ma aktualną wersję, porównaj manifest i sumy plików w trybie odczytu.
+Make addon changes, run tests, and create commits in the repository. Update the copy in the WoW Forever AddOns directory only when the user explicitly requests an in-game installation or update. When the user asks whether the installed version is current, compare the manifest and file hashes in read-only mode.
 
-Przy sprawdzaniu danych gry korzystaj z [bazy wiedzy projektu](memory-bank/README.md#baza-wiedzy-o-grze). Zacznij od WoW Forever, a dane z Classic Era lub Classic 1.12 traktuj jako oznaczone dane pomocnicze.
+Consult the [project knowledge base](memory-bank/README.md#game-knowledge-base) when checking game data. Start with WoW Forever and label any supporting data from Classic Era or Classic 1.12.

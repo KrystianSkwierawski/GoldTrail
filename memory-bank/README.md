@@ -1,45 +1,45 @@
-# Szlak Złota · memory bank
+# Gold Trail memory bank
 
-Szlak Złota pomaga graczowi WoW Forever wybrać sposób zarabiania dostępny dla jego postaci. Ranking odpowiada na trzy pytania. Co mogę teraz zrobić? Ile mogę na tym zarobić? Które założenie najbardziej wpływa na wynik? W szczegółach gracz dostaje nazwę celu lub receptury, wymagania, miejsce, instrukcję i ryzyko.
+Gold Trail helps WoW Forever players find ways to earn gold that suit their characters. The ranking shows available activities, expected earnings, and the assumptions that drive each estimate. Each entry identifies the target or recipe, requirements, location, method, and risks.
 
-| Czego szukasz | Gdzie zajrzeć |
+| What you need | Where to look |
 | --- | --- |
-| Jak ranking liczy tempo, wycenia łup i dobiera zakupy | [Model i decyzje projektowe](systemPatterns.md) |
-| Co działa w bieżącej wersji, jak odtworzyć testy i co sprawdzić w grze | [Stan projektu i weryfikacja](activeContext.md) |
-| Gdzie sprawdzać dane WoW Forever i kiedy sięgać po Classic | [Baza wiedzy o grze](#baza-wiedzy-o-grze) |
-| Jak zainstalować dodatek, otworzyć ranking i używać poleceń | `Instrukcja.txt` w głównym katalogu projektu |
+| How the ranking estimates rates, values loot, and plans purchases | [Model and design decisions](systemPatterns.md) |
+| Release history, verification commands, and in-game checks | [Project status and verification](activeContext.md) |
+| Where to check WoW Forever data and when to refer to Classic | [Game knowledge base](#game-knowledge-base) |
+| How to install Gold Trail, open the ranking, and use commands | [Player instructions](../Instructions.txt) |
 
-## Baza wiedzy o grze
+## Game knowledge base
 
-| Czego szukasz | Źródło |
+| What you need | Source |
 | --- | --- |
-| Identyfikatory i opisy przedmiotów, NPC, stref, zadań oraz receptur | Zacznij od [Wowhead WoW Forever](https://www.wowhead.com/forever/database). Sprawdź wersję również po otwarciu linku z komentarza lub wyników wyszukiwania. |
-| Aktualne zmiany mechaniki, receptur i łupów | Sprawdź [hotfixy Blizzard dla WoW Forever](https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-25-2026) oraz zachowanie w aktualnym kliencie. |
-| Poziomy i położenie mobów do tras | Dodatek czyta dane z QuestieDB dla Forever przez [MobCatalog.lua](../MobCatalog.lua). Położenie i dostępność celu można potwierdzić w grze. |
-| Szansa łupu i wielkość stosu w Forever | Zobacz obserwacje [Efficient Games](https://efficient.games) z [Drop Tables](https://github.com/valcheffnet/DropTables) oraz [Everloot](https://everloot.app) w [MobLoot.lua](../MobLoot.lua). Szanse EG Link na zabicie i udziały Everloot w otwartych oknach łupu mają różne mianowniki. |
-| Przepis dostępny dla postaci, cena u NPC i cena na AH | Korzystaj z danych odczytanych w Forever. Dostępne receptury pochodzą z klienta, a notowania AH z Auctionatora. |
-| Brak danych w Forever | Użyj [Wowhead Classic Era](https://www.wowhead.com/classic/database) do porównania. [MobClassicLoot.lua](../MobClassicLoot.lua) zawiera szacunki łupu z [VMaNGOS dla Classic 1.12](https://github.com/vmangos/core/releases/tag/db_latest). |
+| IDs and descriptions for items, NPCs, zones, quests, and recipes | Start with [Wowhead's WoW Forever database](https://www.wowhead.com/forever/database). Check the game version when following a link from comments or search results. |
+| Changes to mechanics, recipes, and loot | Check [Blizzard's WoW Forever hotfixes](https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-november-25-2026) and the behavior of the current client. |
+| Mob levels and locations for routes | [MobCatalog.lua](../src/MobCatalog.lua) reads QuestieDB data for Forever. Verify target locations and availability in-game. |
+| Forever drop chances and stack sizes | [MobLoot.lua](../src/MobLoot.lua) records observations from [Efficient Games](https://efficient.games) via [Drop Tables](https://github.com/valcheffnet/DropTables) and [Everloot](https://everloot.app). EG Link reports per-kill chances, while Everloot reports proportions of opened loot windows. |
+| Recipes available to a character, vendor prices, and auction prices | Use data read in Forever. The client reports available recipes and Auctionator supplies auction house quotes. |
+| Gaps in Forever data | Compare with [Wowhead's Classic Era database](https://www.wowhead.com/classic/database). [MobClassicLoot.lua](../src/MobClassicLoot.lua) contains loot estimates from [VMaNGOS for Classic 1.12](https://github.com/vmangos/core/releases/tag/db_latest). |
 
-Przy rozbieżności pierwszeństwo ma aktualny odczyt w Forever lub dotyczący go hotfix Blizzard. Rekordy z Classic opisuj jako szacunek lub wskazówkę do potwierdzenia w Forever. Przy porównaniu sprawdź identyfikator NPC lub przedmiotu oraz strefę. Wyszukiwanie ogranicz do Forever, Classic Era i referencyjnych danych Classic 1.12.
+Resolve discrepancies using current Forever client data or the relevant Blizzard hotfix. Label each Classic record as an estimate or a lead to verify in Forever. Check the NPC or item ID and zone when comparing records. Limit searches to Forever, Classic Era, and Classic 1.12 reference data.
 
-Przy zapisywaniu nowej informacji dopisz wersję gry, link do konkretnego rekordu i datę sprawdzenia. Dla pomiaru łupu zapisz także liczebność próby i jednostkę, np. liczbę zabitych mobów lub otwartych okien łupu. Sam brak wyniku w bazie zostaw jako brak danych.
+Record the game version, a link to the specific record, and the date checked. For loot observations, also record sample size and unit, such as kills or opened loot windows. If a source has no matching record, leave the data missing.
 
-### Jak ranking pobiera dane
+### How the ranking gets its data
 
-Ranking korzysta z klienta gry, Auctionatora i QuestieDB podczas przeliczania. Dane o łupie łączy według identyfikatorów NPC i przedmiotu. Do wyceny używa pomiaru Forever na zabicie, jeśli jest dostępny. W pozostałych przypadkach może użyć oznaczonego szacunku Classic. Wowhead służy do sprawdzania rekordów podczas pracy nad danymi.
+The ranking reads the game client, Auctionator, and QuestieDB when it recalculates. It joins loot observations by NPC ID and item ID. It uses Forever observations per kill when available and can fall back to labeled Classic estimates. Wowhead serves as a reference for checking individual records.
 
-Klient WoW wczytuje zewnętrzne tabele łupu z plików dodatku przy logowaniu lub `/reload`. Zewnętrzny synchronizator pobiera pomiary Forever z Everloot i Drop Tables, a opcja `--watch` ponawia próbę co godzinę. W razie błędu pobierania pozostaje ostatni poprawny plik. Polecenia są w `Instrukcja.txt`.
+The WoW client loads external loot tables from addon files at login and on `/reload`. The external sync tool downloads Forever observations from Everloot and Drop Tables. With `--watch`, it runs every hour. If the download fails, the previous valid file remains in place. See the [player instructions](../Instructions.txt) for commands.
 
-## Mapa kodu
+## Code map
 
-| Plik | Odpowiedzialność |
+| File | Responsibility |
 | --- | --- |
-| `SzlakZlota.toc` | Wersja klienta, wersja dodatku, zależności, zapis per postać i kolejność ładowania. |
-| `Routes.lua` | Katalog celów, trasy, wymagania, tabele łupów, pochodzenie danych i założenia tempa. |
-| `Character.lua` | Profil postaci, profesje i rangi, odczyt poznanych receptur, składników i odnowień. |
-| `Market.lua` | Odkup u NPC, notowania Auctionatora, zapamiętane oferty kupców i koszt koszyka materiałów. |
-| `Ranking.lua` | Wybór dostępnych metod, obliczenia i tekst wyjaśniający wynik każdego wiersza. |
-| `Window.lua` | Okno rankingu, szczegóły wybranej pozycji, przełącznik sprzedaży i przycisk przy minimapie. |
-| `Main.lua` | Inicjalizacja zapisu, zdarzenia klienta, ponowne przeliczanie rankingu i obsługa `/szlak`. |
+| `GoldTrail.toc` | Client interface version, addon version, dependencies, per-character SavedVariables, and load order. |
+| `src/Routes.lua` | Target catalog, routes, requirements, loot tables, data sources, and rate assumptions. |
+| `src/Character.lua` | Character profile, professions and ranks, known recipes, reagents, and cooldowns. |
+| `src/Market.lua` | Vendor sell prices, Auctionator quotes, saved vendor offers, and the cost of the material basket. |
+| `src/Ranking.lua` | Selection of available methods, calculations, and explanation of each result. |
+| `src/Window.lua` | Ranking window, selected entry details, sale mode, and minimap button. |
+| `src/Main.lua` | SavedVariables initialization, game events, ranking refresh, and `/goldtrail`. |
 
-Zmianę sposobu liczenia wraz z uzasadnieniem zapisz w modelu. Po sprawdzeniu kolejnej wersji odśwież datę, zakres testów i otwarte pytania w stanie projektu. Instrukcje przeznaczone dla gracza utrzymuj w `Instrukcja.txt`.
+Record calculation changes and their rationale in the model. After verifying a release, update the date, test coverage, and open checks in the project status. Keep player instructions in `Instructions.txt`.

@@ -1,25 +1,33 @@
-# Stan projektu i weryfikacja
+# Project status and verification
 
-## Punkt odniesienia z 25 listopada 2026
+## Gold Trail 1.3.0
 
-Wersja **1.0.1**, WoW Forever, interfejs **16001**. Katalog zawiera 27 tras polowania i 23 trasy zbierania, w tym 6 tras skórowania. Lista craftów powstaje z poznanych receptur danej postaci. Scarlet Spellbinder i Toxic Horror wymagają pomiaru dostępności lub tempa gracza przed wyceną godzinową.
+The addon is named Gold Trail, with a `GoldTrail` folder, `GoldTrail.toc` manifest, and `GoldTrailCharDB` per-character SavedVariables. The ranking, diagnostics, commands, source comments, and documentation are in English. See the [player instructions](../Instructions.txt) for the upgrade procedure and the `/goldtrail` commands.
 
-| Miejsce | Zawartość |
+| Location | Contents |
 | --- | --- |
-| `C:\Users\pc\source\repos\SzlakZlota` | Repozytorium robocze, źródła Lua, manifest, instrukcja, testy i memory bank. |
-| `C:\Games\World of Warcraft\_forever_\Interface\AddOns\SzlakZlota` | Kopia dodatku uruchamiana przez grę. |
+| `C:\Users\pc\source\repos\GoldTrail` | Working repository, Lua sources under `src`, manifest, player instructions, tests, and memory bank. |
+| `C:\Games\World of Warcraft\_forever_\Interface\AddOns\GoldTrail` | Addon copy loaded by the game. |
 
-## Aktualizacja kopii w WoW Forever
+On November 26, 2026, both Lua regression suites passed in Fengari and all seven Node.js tests passed. The earlier 1.3.0 installation matched all 14 files before the move to `src`. It preserved the existing character's save and backup under their new filenames, with translated cached requirement labels.
 
-Właściciel projektu decyduje, kiedy zmiany z repozytorium trafiają do gry. Pliki do katalogu AddOns kopiujemy wyłącznie na jego wyraźną prośbę o instalację lub aktualizację w WoW Forever. Prace nad kodem, testy i commity odbywają się w repozytorium.
+The installed copy still reports version 1.3.0 and loads its 12 source files from the addon root. All 12 match the corresponding repository files under `src` by SHA-256. The installed `GoldTrail.toc` and `Instructions.txt` differ from their repository versions. In-client behavior remains unverified.
 
-Pytanie o aktualność oznacza sprawdzenie wersji w `SzlakZlota.toc` oraz porównanie sum SHA-256 manifestu, wymienionych w nim modułów i `Instrukcja.txt`. Po zleconej aktualizacji tak samo sprawdzamy zgodność kopii z repozytorium.
+## Updating the copy in WoW Forever
 
-## Sprawdzone 26 listopada 2026
+The project owner decides when repository changes go into the game. Copy files into the AddOns directory only after an explicit request to install or update the addon in WoW Forever. Code changes, tests, and commits belong in the repository.
 
-W repozytorium wersja **1.1.0** dodaje edycję ustawień trasy, wspólny reset do auto oraz mapę z 87 orientacyjnymi punktami dla 27 tras polowania i 6 tras skórowania. Gdy Shortest Path Forever jest aktywny, przycisk mapy przekazuje mu punkty w kolejności przejścia.
+To check whether the installed copy is current, read the version in `GoldTrail.toc` and compare SHA-256 hashes for the manifest, its listed modules, and `Instructions.txt`. Use the same comparison after a requested update.
 
-Wersja **1.2.0** dodaje trasy z QuestieDB, konfigurowalny bufor poziomu oraz wycenę łupów z pomiarów Forever i danych Classic. Testy regresji z symulowanym API WoW przeszły w Fengari, a testy importerów przeszły w Node.js. Polecenia do powtórzenia z katalogu głównego repozytorium.
+## Historical baseline from November 25, 2026
+
+Version **1.0.1** targeted WoW Forever interface **16001**. Its catalog contained 27 hunting routes and 23 gathering routes, including six skinning routes. The crafting list came from each character's known recipes. Scarlet Spellbinder and Toxic Horror required a camp or personal rate measurement before showing hourly results. SHA-256 comparison confirmed that all eight installed files matched the 1.0.1 source files.
+
+## Historical verification from November 26, 2026
+
+Version **1.1.0** added editable route settings, a reset to automatic estimates across routes, and a map with 87 approximate stops across 27 hunting and six skinning routes. With Shortest Path Forever active, the map button passed the stops to it in travel order. Lua tests simulated SavedVariables, map behavior, and the Shortest Path Forever API.
+
+Version **1.2.0** added QuestieDB routes, a configurable upper mob level limit, and loot estimates using Forever observations and Classic data. For that version, Lua regression tests with simulated WoW APIs passed in Fengari and importer tests passed in Node.js. Run the tests from the repository root.
 
 ```sh
 lua tests/regressions.lua
@@ -27,18 +35,16 @@ lua tests/profession-cache.lua
 node --test tests/*.test.cjs
 ```
 
-Test obejmuje limit obozu, pierwszeństwo własnego tempa, pusty obóz, wspólny limit polowania i skórowania krokodyli z QuestieDB, migrację starszych pomiarów, sumę łupu i skór, zachowanie starszej oferty kupca i łączenie paczek. Dla craftingu sprawdza m.in. zamknięcie profesji zaraz po wykonaniu, opóźnione odnowienie współdzielone, brak potwierdzenia dostępności i powrót do rankingu po upływie znanego czasu.
+Coverage includes the camp cap, custom rate precedence, an empty camp, a shared cap for hunting and skinning QuestieDB crocolisks, migration of older measurements, combined regular and skinning loot, older vendor offers, and bundle combinations. Crafting coverage includes closing the profession window immediately after crafting, delayed shared cooldowns, missing availability confirmations, and resuming estimates after a known cooldown expires.
 
-Porównanie SHA-256 potwierdziło zgodność wszystkich ośmiu plików instalacji w wersji 1.0.1. Próby wersji 1.1.0 obejmują testy Lua z symulacją zapisu, mapy i API Shortest Path Forever.
+## In-game checks
 
-## Do sprawdzenia w grze
-
-| Próba | Oczekiwany wynik |
+| Check | Expected result |
 | --- | --- |
-| Otwórz wybraną profesję, zeskanuj AH w Auctionatorze i wpisz `/szlak`. | Znane receptury i trasy pasują do postaci. Szczegóły wyjaśniają źródła cen i jednostkę wyniku. |
-| Na postaci z dostępem do trasy Scarlet Spellbinder zaznacz ją i wpisz `/szlak oboz 4 10`. | Szczegóły pokazują limit 24 celów/h. Po kilku obiegach można porównać go z własnym wynikiem na tej warstwie. |
-| Zapisz tempo na dwóch trasach i kliknij „Auto dla wszystkich”. | Po potwierdzeniu obie trasy wracają do trybu auto. |
-| Wybierz trasę potworów i kliknij „Pokaż na mapie”. Powtórz z włączonym Shortest Path Forever i OpenMap. | Mapa pokazuje punkty farmy. Shortest Path Forever prowadzi pomiędzy nimi. Ponowne otwarcie mapy zachowuje pozycję na trasie. |
-| Po wykonaniu receptury ze wspólnym czasem odnowienia od razu zamknij profesję i sprawdź ranking. | Pozycje objęte aktywnym odnowieniem wypadają z wyceny. Wpis o niepewnym odnowieniu wskazuje potrzebę ponownego otwarcia profesji. |
+| Open a crafting profession, scan the auction house in Auctionator, and enter `/goldtrail`. | Known recipes and routes match the character. Each entry explains its price sources and comparison unit. |
+| On a character eligible for the Scarlet Spellbinder route, select it and enter `/goldtrail camp 4 10`. | Details show a cap of 24 targets per hour. Compare it with a measured rate after several runs on the current layer. |
+| Save custom rates for two routes and click “Reset all routes.” | After confirmation, both routes return to automatic estimates. |
+| Select a mob route and click “Show on Map.” Repeat with Shortest Path Forever and OpenMap enabled. | The map shows farming stops. Shortest Path Forever guides you between them. Reopening the map preserves route progress. |
+| Craft a recipe with a shared cooldown, close the profession window immediately, and check the ranking. | The ranking withholds estimates for recipes on cooldown. A recipe with an unconfirmed cooldown prompts you to reopen its profession window. |
 
-Wyniki tych prób warto zapisać z wersją klienta, poziomem i profesją postaci. Przy pomiarze wydajności trasy dopisz czas próby, liczbę celów i zaobserwowaną konkurencję.
+Record the client version, character level, and profession with test results. For route performance observations, include elapsed time, target count, and competition.
