@@ -5,7 +5,7 @@ local MAX_QUOTE_AGE = 7
 A.auctionCut = 0.05
 
 function A.Money(value)
-    if value == nil then return "brak wyceny" end
+    if value == nil then return "no estimate" end
     local n = math.floor(math.abs(value) + 0.5)
     local g, s, c = math.floor(n / 10000), math.floor(n / 100) % 100, n % 100
     local sign = value < 0 and "−" or ""
@@ -35,7 +35,7 @@ function A.Quote(cache, id)
     if cache[id] then return cache[id] end
     local info = C_Item and C_Item.GetItemInfo or GetItemInfo
     local name, link, _, _, _, _, _, _, _, _, sell, _, _, bind = info(id)
-    local q = {name = name or ("Przedmiot #" .. id), sell = sell}
+    local q = {name = name or ("Item #" .. id), sell = sell}
     cache[id] = q
     if not name then
         if not requested[id] and C_Item and C_Item.RequestLoadItemDataByID then
@@ -63,20 +63,20 @@ function A.Quote(cache, id)
 end
 
 function A.AuctionText(q)
-    if not q.tradeable then return q.sell == nil and "oczekiwanie na dane" or "przedmiot związany lub brak danych o wiązaniu" end
-    if not q.quoted or q.quoted == 0 then return "brak notowania" end
-    local age = q.age == 0 and "dzisiaj" or (q.age and (q.age .. " dni temu") or "wiek nieznany")
-    return A.Money(q.quoted) .. " (" .. age .. (q.auction and ")" or ", pominięto)")
+    if not q.tradeable then return q.sell == nil and "waiting for item data" or "bound item or unknown binding" end
+    if not q.quoted or q.quoted == 0 then return "no quote" end
+    local age = q.age == 0 and "today" or (q.age and (q.age .. " days ago") or "unknown age")
+    return A.Money(q.quoted) .. " (" .. age .. (q.auction and ")" or ", excluded)")
 end
 
 -- Model one eventual sale attempt, with vendor liquidation of the unsold fraction.
 function A.Sale(q)
-    if q.sell == nil then return nil, "oczekiwanie na dane" end
+    if q.sell == nil then return nil, "waiting for item data" end
     local share = A.charDB.sellThrough / 100
     if not A.charDB.vendorOnly and q.auction and q.auction * (1 - A.auctionCut) > q.sell and share > 0 then
         return q.sell + share * (q.auction * (1 - A.auctionCut) - q.sell), "AH"
     end
-    return q.sell, q.sell == 0 and "brak wpływu u kupca" or "kupiec"
+    return q.sell, q.sell == 0 and "no vendor value" or "vendor"
 end
 
 local function legacyPack(merchant)
@@ -126,9 +126,9 @@ function A.Purchase(q)
         return offer.price, "AH, " .. A.AuctionText(q), 1
     end
     if q.vendorHint then
-        return nil, "Auctionator pamięta " .. A.Money(q.vendorHint) .. "/szt. Odwiedź kupca, aby potwierdzić cenę i wielkość pakietu"
+        return nil, "Auctionator has a cached price of " .. A.Money(q.vendorHint) .. " each. Visit the vendor to confirm price and pack size"
     end
-    return nil, "brak ceny zakupu"
+    return nil, "no purchase price"
 end
 
 -- Cache the cheapest basket covering each shortfall across all recipes in this ranking.
@@ -169,7 +169,7 @@ function A.ShoppingLine(q, total, have, withText)
     local needed = math.max(0, total - have)
     if needed == 0 then
         local source = withText and (first.where or "AH, " .. A.AuctionText(q))
-        return 0, total * base, withText and ("z toreb, odkupienie po " .. A.Money(base) .. "/szt. (" .. source .. ")")
+        return 0, total * base, withText and ("from bags, replacement cost " .. A.Money(base) .. " each (" .. source .. ")")
     end
     local spend, units, consumed, counts
     if #offers == 1 or first.pack == 1 or needed % first.pack == 0 then
@@ -195,14 +195,14 @@ function A.ShoppingLine(q, total, have, withText)
         for _, offer in ipairs(offers) do
             local packs = counts[offer]
             if packs and offer.where then
-                steps[#steps + 1] = ("%d szt. u kupca (%s, %d × pakiet po %d szt. za %s)")
+                steps[#steps + 1] = ("%d from vendor (%s, %d packs of %d at %s each)")
                     :format(packs * offer.pack, offer.where, packs, offer.pack, A.Money(offer.price))
             elseif packs then
-                steps[#steps + 1] = packs .. " szt. na AH po " .. A.AuctionText(q)
+                steps[#steps + 1] = packs .. " from the AH at " .. A.AuctionText(q)
             end
         end
-        description = "dokup " .. table.concat(steps, " i ")
-        if units > needed then description = description .. (", pozostanie %d szt."):format(units - needed) end
+        description = "buy " .. table.concat(steps, " and ")
+        if units > needed then description = description .. (", %d left over"):format(units - needed) end
     end
     return spend, have * base + consumed, description
 end

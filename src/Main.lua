@@ -11,7 +11,7 @@ local function bounded(value, minimum, maximum, default)
 end
 
 local function message(s)
-    print("|cffffd36aSzlak Złota|r  " .. s)
+    print("|cffffd36aGold Trail|r  " .. s)
 end
 A.Message = message
 
@@ -47,12 +47,12 @@ local function parseCamp(count, minutes)
     end
 end
 
-local CAMP_RANGE = "Podaj od 0 do 2000 celów i czas od 0,01 do 1440 minut."
+local CAMP_RANGE = "Enter 0 to 2,000 targets and a loop time of 0.01 to 1,440 minutes."
 
 function A.SaveFarmSettings(row, paceText, countText, minutesText)
     local pace = bounded(paceText, 0, 2000)
     if paceText:find("%S") and pace == nil then
-        return false, "Podaj całkowite tempo od 0 do 2000 na godzinę."
+        return false, "Enter a whole number from 0 to 2,000 per hour."
     end
     local camp
     if row.campKey and (countText:find("%S") or minutesText:find("%S")) then
@@ -74,19 +74,19 @@ end
 local function setCampCommand(arg)
     local row = A.selectedFarm
     if not A.WindowVisible() or not row or not row.campKey then
-        return "Wybierz w rankingu trasę zabijania lub skórowania mobów."
+        return "Select a mob or skinning route in the ranking."
     end
     if arg == "auto" then
         setCamp(row, nil)
         A.Refresh()
-        return row.name .. " — usunięto limit obozu."
+        return row.name .. " — camp limit cleared."
     end
     local count, minutes = arg:match("^(%d+)%s+(%d+[.,]?%d*)$")
     local camp = count and parseCamp(count, minutes)
-    if not camp then return CAMP_RANGE .. " Przykład: /szlak oboz 4 10. /szlak oboz auto usuwa zapis." end
+    if not camp then return CAMP_RANGE .. " Example: /goldtrail camp 4 10. Use /goldtrail camp auto to clear the limit." end
     setCamp(row, camp)
     A.Refresh()
-    return string.format("%s — limit obozu: %.2f celów/h. Własne /szlak tempo ma pierwszeństwo.", row.name, camp.count * 60 / camp.minutes)
+    return string.format("%s — camp limit: %.2f targets/hour. A custom rate set with /goldtrail rate takes precedence.", row.name, camp.count * 60 / camp.minutes)
 end
 
 function A.Refresh()
@@ -147,8 +147,8 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, arg, success, spellID)
     if event == "ADDON_LOADED" then
         if arg ~= addonName then return end
-        if type(SzlakZlotaCharDB) ~= "table" then SzlakZlotaCharDB = {} end
-        A.charDB = SzlakZlotaCharDB
+        if type(GoldTrailCharDB) ~= "table" then GoldTrailCharDB = {} end
+        A.charDB = GoldTrailCharDB
         migrateSharedCamps(A.charDB.camps)
         A.charDB.batch = bounded(A.charDB.batch, 1, 50, 5)
         A.charDB.sellThrough = bounded(A.charDB.sellThrough, 0, 100, 70)
@@ -195,39 +195,39 @@ events:SetScript("OnEvent", function(_, event, arg, success, spellID)
     end
 end)
 
-SLASH_SZLAKZLOTA1 = "/szlak"
-SLASH_SZLAKZLOTA2 = "/szlakzlota"
-SlashCmdList.SZLAKZLOTA = function(input)
+SLASH_GOLDTRAIL1 = "/goldtrail"
+SLASH_GOLDTRAIL2 = "/gt"
+SlashCmdList.GOLDTRAIL = function(input)
     local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" then A.ToggleWindow() return end
-    if cmd == "partia" then
+    if cmd == "batch" then
         local batch = bounded(arg, 1, 50)
         if batch then A.charDB.batch = batch; A.Refresh() end
-        message("Limit wykonań w partii: " .. A.charDB.batch .. ". Zmiana: /szlak partia 1–50.")
-    elseif cmd == "zbyt" then
+        message("Crafts per batch: " .. A.charDB.batch .. ". Change with /goldtrail batch 1–50.")
+    elseif cmd == "sellthrough" then
         local share = bounded(arg, 0, 100)
         if share then A.charDB.sellThrough = share; A.Refresh() end
-        message("Założony udział sprzedaży na AH: " .. A.charDB.sellThrough .. "%. Zmiana: /szlak zbyt 0–100.")
-    elseif cmd == "oboz" then
+        message("Assumed auction house sell-through: " .. A.charDB.sellThrough .. "%. Change with /goldtrail sellthrough 0–100.")
+    elseif cmd == "camp" then
         message(setCampCommand(arg))
-    elseif cmd == "bufor" then
+    elseif cmd == "level" then
         A.SetMobBuffer(arg)
-        message("Górny bufor poziomu potworów: +" .. A.charDB.mobBuffer .. ". Zmiana: /szlak bufor 2, 3 lub 4.")
-    elseif cmd == "tempo" then
+        message("Maximum mob level above yours: +" .. A.charDB.mobBuffer .. ". Change with /goldtrail level 2, 3, or 4.")
+    elseif cmd == "rate" then
         if not A.WindowVisible() or not A.selectedFarm then
-            message("Otwórz ranking i wybierz trasę potworów lub zbierania.")
+            message("Open the ranking and select a mob or gathering route.")
             return
         end
         local rate = bounded(arg, 0, 2000)
         if not rate and arg ~= "auto" then
-            message("Podaj od 0 do 2000 zabitych mobów lub udanych zbiorów na godzinę, np. /szlak tempo 40. /szlak tempo auto przywraca tempo katalogowe z uwzględnieniem limitu obozu.")
+            message("Enter 0 to 2,000 kills or successful gathers per hour, for example /goldtrail rate 40. Use /goldtrail rate auto to restore the estimated rate and apply any camp limit.")
             return
         end
         local row = A.selectedFarm
         setPace(row, rate)
-        message(row.name .. " — " .. (rate and (rate .. " na godzinę.") or "tempo katalogowe z uwzględnieniem limitu obozu."))
+        message(row.name .. " — " .. (rate and (rate .. " per hour.") or "estimated rate with any camp limit applied."))
         A.Refresh()
     else
-        message("/szlak — otwórz ranking. /szlak bufor 4 — szukaj mobów do 4 poziomów wyżej. /szlak partia 5 — limit wykonań. /szlak zbyt 70 — procent sprzedany na aukcji. /szlak tempo 40 — własne tempo wybranej trasy. /szlak oboz 4 10 — 4 dostępne cele co 10 min.")
+        message("/goldtrail or /gt — toggle ranking. /goldtrail level 4 — include mobs up to 4 levels above you. /goldtrail batch 5 — limit crafts per batch. /goldtrail sellthrough 70 — assume 70% of listed items sell. /goldtrail rate 40 — set the selected route to 40 per hour. /goldtrail camp 4 10 — set 4 available targets every 10 minutes. /goldtrail help — show these commands.")
     end
 end

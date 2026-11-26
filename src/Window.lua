@@ -61,9 +61,9 @@ local function openSettings(row)
         settings.title = text(settings, 16, { 1, 0.82, 0.38 })
         settings.title:SetPoint("TOPLEFT", 20, -16)
         settings.title:SetWidth(400)
-        settings.pace = settingsInput(settings, "Własne tempo na godzinę", 20, -61, 160)
-        settings.count, settings.countLabel = settingsInput(settings, "Cele w obiegu", 20, -117, 160)
-        settings.minutes, settings.minutesLabel = settingsInput(settings, "Czas obiegu w minutach", 216, -117, 160)
+        settings.pace = settingsInput(settings, "Custom hourly rate", 20, -61, 160)
+        settings.count, settings.countLabel = settingsInput(settings, "Targets per loop", 20, -117, 160)
+        settings.minutes, settings.minutesLabel = settingsInput(settings, "Loop time (minutes)", 216, -117, 160)
         settings.hint = text(settings, 12, { 0.78, 0.77, 0.73 })
         settings.hint:SetPoint("TOPLEFT", 20, -171)
         settings.hint:SetWidth(400)
@@ -71,15 +71,15 @@ local function openSettings(row)
         settings.error = text(settings, 12, { 1, 0.48, 0.4 })
         settings.error:SetPoint("TOPLEFT", 20, -204)
         settings.error:SetWidth(400)
-        local save = button(settings, "Zapisz", 90, function()
+        local save = button(settings, "Save", 90, function()
             local ok, errorText = A.SaveFarmSettings(settingsRow, settings.pace:GetText(),
                 settings.count:GetText(), settings.minutes:GetText())
             if ok then settings:Hide() else settings.error:SetText(errorText) end
         end)
         save:SetPoint("BOTTOMRIGHT", -20, 14)
-        local cancel = button(settings, "Anuluj", 90, function() settings:Hide() end)
+        local cancel = button(settings, "Cancel", 90, function() settings:Hide() end)
         cancel:SetPoint("RIGHT", save, "LEFT", -8, 0)
-        local reset = button(settings, "Przywróć domyślne", 150, function()
+        local reset = button(settings, "Restore defaults", 150, function()
             settings.pace:SetText("")
             settings.count:SetText("")
             settings.minutes:SetText("")
@@ -103,8 +103,8 @@ local function openSettings(row)
     settings.countLabel:SetShown(hasCamp)
     settings.minutes:SetShown(hasCamp)
     settings.minutesLabel:SetShown(hasCamp)
-    settings.hint:SetText(hasCamp and "Puste pola włączają tryb auto. Pomiar obozu obowiązuje też na innych trasach korzystających z tego samego spotu."
-        or "Puste pole przywraca tempo katalogowe.")
+    settings.hint:SetText(hasCamp and "Leave fields blank to use automatic estimates. Routes at the same camp share its availability measurement."
+        or "Leave the field blank to use the estimated rate.")
     settings.error:SetText("")
     settings:Show()
 end
@@ -140,7 +140,7 @@ local function updateDetails(row, summary)
         paragraphs[#paragraphs + 1] = "|cffffd36a" .. (row.name or "") .. "|r"
         if row.subtitle and row.subtitle ~= "" then paragraphs[#paragraphs + 1] = row.subtitle end
         if row.value ~= nil then
-            paragraphs[#paragraphs + 1] = "Wartość planu: " .. A.Money(row.value) .. (row.kind == "craft" and " / partię" or " / 60 min")
+            paragraphs[#paragraphs + 1] = "Estimated value: " .. A.Money(row.value) .. (row.kind == "craft" and " / batch" or " / 60 min")
         elseif row.label then
             paragraphs[#paragraphs + 1] = row.label
         end
@@ -149,7 +149,7 @@ local function updateDetails(row, summary)
             paragraphs[#paragraphs + 1] = paragraph
         end
     else
-        paragraphs[#paragraphs + 1] = "Brak wyników dla tego filtra."
+        paragraphs[#paragraphs + 1] = "No results for this filter."
     end
     if summary and summary ~= "" then paragraphs[#paragraphs + 1] = summary end
     detailText:SetText(table.concat(paragraphs, "\n\n"))
@@ -191,7 +191,7 @@ end
 
 local function buildWindow()
     if window then return end
-    window = CreateFrame("Frame", "SzlakZlotaWindow", UIParent, "BackdropTemplate")
+    window = CreateFrame("Frame", "GoldTrailWindow", UIParent, "BackdropTemplate")
     window:SetSize(900, 620)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
@@ -203,10 +203,10 @@ local function buildWindow()
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
     window:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32, insets = { left = 8, right = 8, top = 8, bottom = 8 } })
     window:Hide()
-    tinsert(UISpecialFrames, "SzlakZlotaWindow")
+    tinsert(UISpecialFrames, "GoldTrailWindow")
     local title = text(window, 20, { 1, 0.82, 0.38 })
     title:SetPoint("TOPLEFT", 25, -20)
-    title:SetText("Szlak Złota")
+    title:SetText("Gold Trail")
     local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -7, -7)
     profileText = text(window, 12, { 0.77, 0.77, 0.73 })
@@ -214,7 +214,7 @@ local function buildWindow()
     profileText:SetSize(840, 32)
     profileText:SetWordWrap(true)
 
-    local defs = { { "all", "Wszystko", 86 }, { "mob", "Potwory", 78 }, { "gather", "Zbieranie", 78 }, { "craft", "Rzemiosło", 86 } }
+    local defs = { { "all", "All", 86 }, { "mob", "Mobs", 78 }, { "gather", "Gathering", 78 }, { "craft", "Crafting", 86 } }
     local x = 24
     for _, def in ipairs(defs) do
         local key = def[1]
@@ -239,15 +239,15 @@ local function buildWindow()
     bufferButton:SetPoint("TOPLEFT", x + 2, -92)
     bufferButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Maksymalny poziom potwora ponad poziom postaci")
-        GameTooltip:AddLine("Kliknij, aby zmienić bufor: +2, +3 lub +4.", 1, 1, 1, true)
+        GameTooltip:SetText("Maximum mob level above your level")
+        GameTooltip:AddLine("Click to cycle through +2, +3, and +4.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     bufferButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    StaticPopupDialogs.SZLAKZLOTA_RESET_FARMS = {
-        text = "Włączyć tryb auto dla wszystkich tras tej postaci? Zapisane tempa i pomiary obozów zostaną usunięte.",
-        button1 = "Włącz auto",
-        button2 = CANCEL,
+    StaticPopupDialogs.GOLDTRAIL_RESET_FARMS = {
+        text = "Restore automatic estimates for all routes on this character? This clears saved rates and camp measurements.",
+        button1 = "Reset routes",
+        button2 = "Cancel",
         OnAccept = function()
             if settings then settings:Hide() end
             A.ResetFarmSettings()
@@ -256,9 +256,9 @@ local function buildWindow()
         hideOnEscape = true,
         whileDead = true,
     }
-    local reset = button(window, "Auto dla wszystkich", 148, function()
+    local reset = button(window, "Reset all routes", 148, function()
         if settings then settings:Hide() end
-        StaticPopup_Show("SZLAKZLOTA_RESET_FARMS")
+        StaticPopup_Show("GOLDTRAIL_RESET_FARMS")
     end)
     reset:SetPoint("TOPLEFT", 432, -92)
     vendorButton = button(window, "", 182, function()
@@ -268,12 +268,12 @@ local function buildWindow()
     vendorButton:SetPoint("TOPRIGHT", -112, -92)
     vendorButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Sposób sprzedaży produktów")
-        GameTooltip:AddLine("Tryb kupca dotyczy sprzedaży; materiały do rzemiosła mogą pochodzić z rynku.", 1, 1, 1, true)
+        GameTooltip:SetText("How you sell items")
+        GameTooltip:AddLine("Vendor mode sells everything to NPC vendors. Crafting materials can still come from the auction house.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     vendorButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local refresh = button(window, "Odśwież", 78, function() A.Refresh() end)
+    local refresh = button(window, "Refresh", 78, function() A.Refresh() end)
     refresh:SetPoint("TOPRIGHT", -26, -92)
 
     local left = panel(window, 0.04, 0.04, 0.04, 0.75)
@@ -297,10 +297,10 @@ local function buildWindow()
     nextPage:SetPoint("TOPRIGHT", -7, -4)
     detailsTitle = text(right, 13, { 0.90, 0.76, 0.44 })
     detailsTitle:SetPoint("TOPLEFT", 10, -10)
-    detailsTitle:SetText("SZCZEGÓŁY I WSKAZÓWKI")
-    settingsButton = button(right, "Ustawienia trasy", 126, function() openSettings(A.selectedFarm) end)
+    detailsTitle:SetText("DETAILS AND TIPS")
+    settingsButton = button(right, "Route Settings", 126, function() openSettings(A.selectedFarm) end)
     settingsButton:SetPoint("TOPLEFT", 10, -4)
-    mapButton = button(right, "Pokaż na mapie", 124, showSelectedMap)
+    mapButton = button(right, "Show on Map", 124, showSelectedMap)
     mapButton:SetPoint("LEFT", settingsButton, "RIGHT", 7, 0)
     listScroll, listChild = scroll(left, 324, 426)
     listScroll:SetPoint("TOPLEFT", 5, -32)
@@ -318,8 +318,8 @@ end
 
 draw = function()
     profileText:SetText(A.ProfileText(cachedProfile))
-    bufferButton:SetText("Poz. +" .. A.charDB.mobBuffer)
-    vendorButton:SetText(A.charDB.vendorOnly and "Sprzedaż: kupiec" or "Sprzedaż: rynek")
+    bufferButton:SetText("Lv. +" .. A.charDB.mobBuffer)
+    vendorButton:SetText(A.charDB.vendorOnly and "Sales: Vendor" or "Sales: Market")
     for key, b in pairs(filterButtons) do
         if key == currentFilter then b:Disable() else b:Enable() end
     end
@@ -339,7 +339,7 @@ draw = function()
     page = math.max(1, math.min(page, pageCount))
     local first = (page - 1) * pageSize + 1
     local visible = math.min(pageSize, #currentRows - first + 1)
-    listTitle:SetText(string.format("%d wyników  •  strona %d/%d", #currentRows, page, pageCount))
+    listTitle:SetText(string.format("%d results  •  page %d/%d", #currentRows, page, pageCount))
     previousPage:SetEnabled(page > 1)
     nextPage:SetEnabled(page < pageCount)
     if not selected then selected = currentRows[first]; selectedID = selected and selected.id or nil end
@@ -355,7 +355,7 @@ draw = function()
         rowButtons[i] = b
         b.data = row
         b.name:SetText(position .. ". " .. (row.name or ""))
-        b.value:SetText(row.value ~= nil and ((row.partial and "od " or "") .. A.Money(row.value) .. (row.kind == "craft" and " / partię" or " / 60 min")) or (row.label or "Brak wyceny"))
+        b.value:SetText(row.value ~= nil and ((row.partial and "from " or "") .. A.Money(row.value) .. (row.kind == "craft" and " / batch" or " / 60 min")) or (row.label or "No estimate"))
         b.subtitle:SetText(row.subtitle or "")
         if row.id == selectedID then b.bg:SetColorTexture(0.38, 0.29, 0.12, 0.85)
         elseif i % 2 == 0 then b.bg:SetColorTexture(1, 1, 1, 0.035)
@@ -388,7 +388,7 @@ end
 
 function A.InitLauncher()
     if A.launcher or not Minimap then return end
-    local b = CreateFrame("Button", "SzlakZlotaMinimapButton", Minimap)
+    local b = CreateFrame("Button", "GoldTrailMinimapButton", Minimap)
     A.launcher = b
     b:SetSize(32, 32)
     b:SetFrameStrata("MEDIUM")
@@ -424,9 +424,9 @@ function A.InitLauncher()
     b:SetScript("OnClick", function() A.ToggleWindow() end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("Szlak Złota", 1, 0.82, 0.38)
-        GameTooltip:AddLine("Kliknij, aby otworzyć ranking.", 1, 1, 1)
-        GameTooltip:AddLine("Przeciągnij, aby przesunąć przycisk.", 0.75, 0.75, 0.75)
+        GameTooltip:SetText("Gold Trail", 1, 0.82, 0.38)
+        GameTooltip:AddLine("Click to open the ranking.", 1, 1, 1)
+        GameTooltip:AddLine("Drag to move the button.", 0.75, 0.75, 0.75)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

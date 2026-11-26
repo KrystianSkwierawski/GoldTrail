@@ -1,0 +1,153 @@
+GOLD TRAIL • WoW Forever
+
+Getting started
+
+1. If installing from a ZIP archive, extract the GoldTrail folder into
+   _forever_\Interface\AddOns. Launch WoW Forever and check that Gold Trail,
+   QuestieDB for Forever, and Auctionator are enabled under AddOns on the
+   character selection screen.
+2. Log in and open each of your crafting profession windows. Wait for
+   recipes and item data to load. Gold Trail remembers known recipes
+   for each character.
+3. At an auctioneer, open Auctionator and click Full Scan. Gold Trail
+   uses the latest quotes in subsequent sessions. Visit a vendor who
+   sells materials for your profession, such as a thread vendor for
+   Tailoring. Gold Trail remembers offers from vendors you visit and
+   finds the cheapest mix of full vendor bundles and auction house (AH)
+   units for any quantity you still need.
+4. Enter /goldtrail or /gt, or click the minimap coin. Drag the coin to move it.
+   Select a row on the left and scroll through its details on the right.
+   Press Escape to close the window.
+
+Upgrading to Gold Trail 1.3.0
+
+1. Close WoW Forever. Move the previous SzlakZlota addon folder out of
+   AddOns and install the GoldTrail folder in its place.
+2. Under _forever_\WTF\Account, find each character's SavedVariables
+   folder containing SzlakZlota.lua. If GoldTrail.lua is absent, copy
+   SzlakZlota.lua to GoldTrail.lua in the same folder.
+3. In each copied file, change the initial SzlakZlotaCharDB assignment
+   to GoldTrailCharDB. Keep the saved table intact. Gold Trail uses it
+   to load your recipes, vendor offers, settings, and measurements.
+   Keep the original file as a backup.
+4. Start WoW Forever and enable Gold Trail on the character selection
+   screen if needed. Open each crafting profession window to refresh
+   cached recipe requirements, then enter /goldtrail to check your settings.
+
+Choosing a method
+
+• The Mobs tab searches the QuestieDB NPC database for WoW Forever.
+  Results range from four levels below your character to two, three, or
+  four levels above. Change the upper limit with the “Lv. +4” button
+  (which displays your current limit) or /goldtrail level 2. Higher
+  enemy levels lower the estimated kill rate.
+  Routes in opposing faction territory remain ranked and carry a warning.
+  The addon shows built-in routes if QuestieDB is disabled.
+• Mob details show the area, loot ordered by contribution to the estimate,
+  drop chance, quantity, auction price, and vendor sell price. Forever
+  observations take precedence when they report a drop chance per kill.
+  Everloot observations based on opened loot windows appear separately.
+  Classic values are labeled as estimates. Compare the contribution from
+  observed drops with the total, especially when a rare drop drives the
+  result. Missing prices produce a partial estimate. Entries with no loot
+  data stay on the list without an hourly estimate.
+• Gathering takes your character level and effective profession skill
+  into account.
+• Select a mob or skinning route and click “Show on Map.” Gold markers
+  show approximate farming spots. With Shortest Path Forever enabled,
+  it plans travel from your position and guides you between the stops.
+  When you are in the farming zone, the route starts at the nearest stop.
+  Reopening the map preserves active navigation progress.
+• “Route Settings” lets you enter a custom rate. For mob and skinning
+  routes, you can also enter the number of available targets and the
+  time for a full loop. Save empty fields to return the selected route
+  to automatic estimates. “Reset all routes” does this for every route
+  on the character. Gold Trail asks before clearing the measurements.
+• The 60-minute estimate uses the rate, drop chance, quantity per drop,
+  and expected sale price. For rare drops, details also show the chance
+  of farming for an hour without finding the item. The source identifies
+  a Forever observation or an estimate. The calculation covers the
+  listed items. Travel and repairs are separate costs. You can replace
+  the default rate with your own measured rate.
+• For skinning routes, one attempt covers killing, looting, and skinning
+  the animal. The details show both groups of drops and sum their values
+  at the same rate.
+• For scarce or contested mobs such as Scarlet Spellbinder, the details
+  show the value of a kill and ask you to “Measure mob availability.”
+  Count the targets you can claim over several full loops, including
+  running and waiting. If you average four targets every ten minutes,
+  enter /goldtrail camp 4 10 to cap the estimate at 24 targets per hour.
+  The ranking uses a lower rate if kills take longer. A measured rate
+  entered with /goldtrail rate takes precedence. Measure again if you
+  change layers or other players arrive.
+• “Sales: Market” compares vendor and auction proceeds. Click it to
+  switch to “Sales: Vendor” and see what you can earn by selling to
+  vendors. Both modes can price material purchases using auction quotes.
+• Market mode defaults to selling 70% of units listed on the AH, applying
+  a 5% cut and selling the remaining units to a vendor. You can change
+  the assumed sell-through rate. Each quote shows its age. The estimate
+  includes quotes up to seven days old. Auction proceeds may arrive
+  after farming ends. Lost deposits and relisting reduce actual profit.
+• Crafting shows known recipes whose main reagents and output quantity
+  are available. It lists sale proceeds, material costs, profit per
+  craft, and cash needed to buy materials. Materials already in your bags
+  are valued at replacement cost. The auction estimate assumes the
+  required quantity is available at the quoted price. Check stack
+  sizes before buying. Enchanting without a tradable output is a service
+  that you price separately with the customer.
+• The combined ranking compares one hour of farming with one crafting
+  batch. A batch defaults to five crafts. Available gold, bag contents,
+  and recipe cooldowns can reduce the batch size. For variable output,
+  the estimate uses the minimum number of items. When you see “Check
+  cooldown,” reopen the profession window. The ranking resumes pricing
+  when the game confirms that the recipe is available.
+
+Slash commands
+
+/goldtrail                 Open or close the ranking.
+/gt                        Short alias for /goldtrail and its subcommands.
+/goldtrail level 3         Search up to three levels above your character.
+/goldtrail rate 40         Set 40 kills or successful gathers per hour
+                            for the selected route. Ten mobs in fifteen
+                            minutes gives a rate of 40. Count successful
+                            mining actions or animals skinned for those
+                            professions.
+/goldtrail rate 0          Record a trial with zero kills or gathers.
+/goldtrail rate auto       Clear your custom rate and apply any saved
+                            camp limit again.
+/goldtrail camp 4 10       Set availability for the selected target to
+                            four mobs per ten minutes. Minutes may be
+                            fractional.
+/goldtrail camp auto       Clear the camp measurement. You can still use
+                            /goldtrail rate to give a route that requires
+                            an availability measurement an hourly estimate.
+/goldtrail batch 3         Set the maximum crafts per batch to 3 (1–50).
+/goldtrail sellthrough 50  Assume half of listed units sell at the quoted
+                            auction price (0–100%).
+/goldtrail help            Show the command summary in chat.
+
+If you see “Missing material price,” select the row to identify the
+reagent. Scan the AH or visit an unlimited-stock vendor who sells it
+for gold. If the crafting list is empty, open your profession window.
+Click “Refresh” to recalculate the ranking.
+
+Refreshing loot data
+
+Run node tools/sync-mob-loot.cjs to download public Forever loot
+observations from Everloot and Efficient Games via Drop Tables and
+write src/MobLoot.lua. Run node tools/sync-classic-loot.cjs to regenerate
+src/MobClassicLoot.lua. Both commands write to the repository by default.
+
+To refresh the installed copy directly, use Gold Trail 1.3.0 or newer
+and keep the MobLoot.lua file listed in GoldTrail.toc in place. Run the
+following command from the repository root in PowerShell, adjusting the
+installation path as needed.
+
+node tools/sync-mob-loot.cjs --watch --addon-dir "C:\Games\World of Warcraft\_forever_\Interface\AddOns\GoldTrail"
+
+The sync runs immediately and retries every hour until you stop it
+with Ctrl+C. Omit --watch for a single refresh. Run one synchronizer
+per target directory. A failed download leaves the last valid file
+in place. After a successful update, enter /reload or log back in so
+the game loads the new data. The in-game Refresh button recalculates
+using data already loaded by the client.

@@ -60,15 +60,18 @@ test('honors a short rate limit and refuses redirects outside the endpoint', asy
             ? new Response(null, {status: 429, headers: {'retry-after': '3'}})
             : new Response(JSON.stringify(page({total: 4, next: 'https://other.example/?offset=2&limit=2'}))),
         wait: async duration => assert.equal(duration, 3000),
-    }), /nieoczekiwany adres/);
+    }), /unexpected next-page URL/);
     assert.equal(requests, 2);
 });
 
 test('requires an explicit addon path and an installed loot module before accessing feeds', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'szlak-addon-test-'));
-    const manifest = join(directory, 'SzlakZlota.toc');
-    const target = join(directory, 'MobLoot.lua');
+    const directory = await mkdtemp(join(tmpdir(), 'goldtrail-addon-test-'));
+    const manifest = join(directory, 'GoldTrail.toc');
+    const srcDirectory = join(directory, 'src');
+    const target = join(srcDirectory, 'MobLoot.lua');
+    const legacyTarget = join(directory, 'MobLoot.lua');
     const script = require.resolve('../tools/sync-mob-loot.cjs');
+    await mkdir(srcDirectory);
     try {
         const missingArgument = spawnSync(process.execPath, [script, '--addon-dir'], {encoding: 'utf8'});
         assert.equal(missingArgument.status, 1);
@@ -79,28 +82,34 @@ test('requires an explicit addon path and an installed loot module before access
             script, '--watch', '--addon-dir', directory,
         ], {encoding: 'utf8', timeout: 5000});
         assert.equal(incompatible.status, 1);
-        assert.match(incompatible.stderr, /nie ładuje pliku MobLoot\.lua/);
+        assert.match(incompatible.stderr, /does not load MobLoot\.lua/);
 
-        await writeFile(manifest, '## Interface: 16001\r\nMobLoot.lua\r\n');
+        await writeFile(manifest, await readFile(join(__dirname, '..', 'GoldTrail.toc')));
         await assert.rejects(installedLootPath(directory), {code: 'ENOENT'});
         await mkdir(target);
         try {
-            await assert.rejects(installedLootPath(directory), /musi być zwykłym plikiem/);
+            await assert.rejects(installedLootPath(directory), /must be a regular file/);
         } finally {
             await rmdir(target);
         }
         await writeFile(target, '-- installed snapshot\n');
         assert.equal(await installedLootPath(directory), target);
         assert.equal(await readFile(target, 'utf8'), '-- installed snapshot\n');
+
+        await writeFile(manifest, '## Interface: 16001\r\nMobLoot.lua\r\n');
+        await writeFile(legacyTarget, '-- previous layout\n');
+        assert.equal(await installedLootPath(directory), legacyTarget);
     } finally {
+        await rm(legacyTarget, {force: true});
         await rm(target, {force: true});
+        await rmdir(srcDirectory);
         await rm(manifest, {force: true});
         await rmdir(directory);
     }
 });
 
 test('a failed refresh preserves the existing file and a complete refresh updates it', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'szlak-loot-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'goldtrail-loot-test-'));
     const target = join(directory, 'MobLoot.lua');
     try {
         await writeFile(target, '-- previous\n');
@@ -111,7 +120,7 @@ test('a failed refresh preserves the existing file and a complete refresh update
                 : url.searchParams.get('offset') === '0'
                     ? page({total: 3, next})
                     : page({total: 3, offset: 2, dataAsOf: '2026-11-25T20:00:00.000Z', rates: [rate]}))),
-        }), /zmieniły się/);
+        }), /data changed/);
         assert.equal(await readFile(target, 'utf8'), '-- previous\n');
         const options = {target, fetchImpl: async url => new Response(JSON.stringify(url.hostname === 'everloot.app'
             ? page({rates: [rate, {...rate, sourceNpcId: 700, itemId: 4462, kills: 100, rate: 0.3}]})

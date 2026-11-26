@@ -1,19 +1,19 @@
 local _, A = ...
 
 local professions = {
-    [40] = { "Poisons", "Trucizny" },
-    [129] = { "First Aid", "Pierwsza pomoc" },
-    [164] = { "Blacksmithing", "Kowalstwo" },
-    [165] = { "Leatherworking", "Kuśnierstwo" },
-    [171] = { "Alchemy", "Alchemia" },
-    [182] = { "Herbalism", "Zielarstwo" },
-    [185] = { "Cooking", "Gotowanie" },
-    [186] = { "Mining", "Górnictwo" },
-    [197] = { "Tailoring", "Krawiectwo" },
-    [202] = { "Engineering", "Inżynieria" },
-    [333] = { "Enchanting", "Zaklinanie" },
-    [356] = { "Fishing", "Wędkarstwo" },
-    [393] = { "Skinning", "Skórowanie" },
+    [40] = "Poisons",
+    [129] = "First Aid",
+    [164] = "Blacksmithing",
+    [165] = "Leatherworking",
+    [171] = "Alchemy",
+    [182] = "Herbalism",
+    [185] = "Cooking",
+    [186] = "Mining",
+    [197] = "Tailoring",
+    [202] = "Engineering",
+    [333] = "Enchanting",
+    [356] = "Fishing",
+    [393] = "Skinning",
 }
 
 local pendingItems = {}
@@ -29,8 +29,8 @@ local function ProfessionNames()
     local names, liveLines = {}, {}
     local localizedName = C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName
     local skillLineInfo = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID
-    for id, labels in pairs(professions) do
-        names[labels[1]] = id
+    for id, englishName in pairs(professions) do
+        names[englishName] = id
         local name = localizedName and localizedName(id)
         if type(name) == "string" and name ~= "" then
             names[name] = id
@@ -52,7 +52,7 @@ local function RecordSkill(skills, id, clientName, rank, maxRank, modifier, repo
     end
     modifier = tonumber(modifier) or 0
     skills[id] = {
-        name = professions[id] and professions[id][2] or clientName,
+        name = professions[id] or clientName,
         clientName = clientName,
         reportedID = reported,
         rank = rank,
@@ -286,11 +286,11 @@ local function ReadRequirements(api, id)
     for _, requirement in ipairs(requirements) do
         local prefix
         if requirement.type == (types.Totem or 1) then
-            prefix = "Narzędzie"
+            prefix = "Tool"
         elseif requirement.type == (types.SpellFocus or 0) or requirement.type == (types.Area or 2) then
-            prefix = "Stanowisko lub miejsce"
+            prefix = "Station or location"
         else
-            prefix = "Wymaganie"
+            prefix = "Requirement"
             blocked = blocked or requirement.met == false
         end
         if type(requirement.name) == "string" and requirement.name ~= "" then

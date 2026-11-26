@@ -1,9 +1,9 @@
 local _, A = ...
 
--- Orientacyjne dojścia i punkty obiegu dopasowane do opisów w Routes.lua.
--- Rozmieszczenie populacji sprawdzono w danych NPC QuestieDB 1.1.4 (Forever).
--- Identyfikatory map pochodzą z tabeli Forever uiMapIdToAreaId w QuestieDB.
--- Punkty są zaokrąglone do pełnych procentów i opisują obszar farmy.
+-- Approximate approaches and stops for the loops described in Routes.lua.
+-- NPC placements were checked against QuestieDB 1.1.4 (Forever).
+-- Map IDs come from the Forever uiMapIdToAreaId table in QuestieDB.
+-- Coordinates are rounded to whole percentages and mark the general farming area.
 local function spot(map, ...)
     local points = {}
     for _, coordinate in ipairs({...}) do

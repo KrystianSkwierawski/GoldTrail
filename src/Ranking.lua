@@ -8,20 +8,20 @@ function A.ProfileText(profile)
         names[#names + 1] = fmt("%s %d/%d", skill.name, skill.rank, skill.max or skill.rank)
     end
     table.sort(names)
-    return fmt("Poziom %d  •  %s", profile.level, #names > 0 and table.concat(names, "  ·  ") or "Brak odczytanych profesji")
+    return fmt("Level %d  •  %s", profile.level, #names > 0 and table.concat(names, "  ·  ") or "No professions loaded")
 end
 
 local function saleAssumptions()
-    if A.charDB.vendorOnly then return "Sprzedaż u kupca po cenie odkupu za sztukę." end
-    return fmt("Model sprzedaży: %d%% sztuk wystawionych na AH znajduje nabywcę przy prowizji 5%%. Resztę oddajesz kupcowi. To założenie, które możesz zmienić: /szlak zbyt 70. Depozyty utracone przy nieudanych aukcjach pominięto.", A.charDB.sellThrough)
+    if A.charDB.vendorOnly then return "Items are sold at the price each NPC vendor pays." end
+    return fmt("Sales model: %d%% of items listed on the AH sell with a 5%% fee. The rest go to a vendor. Use /goldtrail sellthrough 70 to change the assumed percentage. Estimates exclude lost auction deposits.", A.charDB.sellThrough)
 end
 
 local function prices(q)
-    return "AH " .. A.AuctionText(q) .. "  ·  odkup u kupca " .. A.Money(q.sell)
+    return "AH " .. A.AuctionText(q) .. "  ·  vendor price " .. A.Money(q.sell)
 end
 
 local function paceText(rate)
-    return (fmt("%.2f", rate):gsub("0+$", ""):gsub("%.$", ""):gsub("%.", ","))
+    return (fmt("%.2f", rate):gsub("0+$", ""):gsub("%.$", ""))
 end
 
 local function routePace(route, profile, row, details)
@@ -31,15 +31,15 @@ local function routePace(route, profile, row, details)
     local cap
     if supply then
         cap = supply.count * 60 / supply.minutes
-        details[#details + 1] = fmt("Podczas Twojego obiegu (%s min) liczba dostępnych celów wyniosła %d. Limit obozu to %s/h. Powtórz pomiar po zmianie warstwy lub konkurencji.", paceText(supply.minutes), supply.count, paceText(cap))
+        details[#details + 1] = fmt("Your %s-minute loop had %d available targets. The camp limit is %s/hour. Measure again when your layer or the competition changes.", paceText(supply.minutes), supply.count, paceText(cap))
     end
-    local unit = route.killLoot and "zabitych i oskórowanych zwierząt" or (campKey and "zabitych mobów" or "udanych zbiorów")
+    local unit = route.killLoot and "beasts killed and skinned" or (campKey and "kills" or "successful gathers")
     if personal ~= nil then
-        details[#details + 1] = fmt("Twój pomiar: %s %s na godzinę, razem z bieganiem i czekaniem. /szlak tempo auto przywraca obliczenia.", paceText(personal), unit)
+        details[#details + 1] = fmt("Your measured rate: %s %s per hour, including travel and waiting. Use /goldtrail rate auto to restore the estimate.", paceText(personal), unit)
         return personal
     end
     if route.measureCamp and not cap then
-        details[#details + 1] = "Zmierz pełny obieg razem z czekaniem na odrodzenie. Przykład: 4 dostępne cele co 10 min wpisz jako /szlak oboz 4 10. Możesz też podać rzeczywiste zabójstwa na godzinę przez /szlak tempo."
+        details[#details + 1] = "Measure a full loop, including time spent waiting for respawns. For 4 available targets every 10 minutes, enter /goldtrail camp 4 10. To enter your actual kills per hour, use /goldtrail rate."
         return nil
     end
     local diff = (route.paceMobLevel or route.mobHigh or route.min) - profile.level
@@ -50,9 +50,9 @@ local function routePace(route, profile, row, details)
     elseif diff <= -5 and route.kind == "mob" and cap then factor = 1.15 end
     local rate = math.max(1, floor(route.pace * factor + 0.5))
     if cap then rate = math.min(rate, cap) end
-    details[#details + 1] = fmt("Szacowane tempo: %s %s/h (bazowo %d, korekta za poziom ×%.2f).", paceText(rate), unit, route.pace, factor)
+    details[#details + 1] = fmt("Estimated rate: %s %s/hour (base %d, level multiplier ×%.2f).", paceText(rate), unit, route.pace, factor)
     if campKey and not cap then
-        details[#details + 1] = "Szacunek zakłada wolną trasę. Aby uwzględnić szukanie i odrodzenia, zmierz dostępne cele w pełnym cyklu, np. /szlak oboz 4 10. Własne tempo końcowe podasz przez /szlak tempo."
+        details[#details + 1] = "The estimate assumes an uncontested route. To account for search and respawn time, count the available targets in a full loop and use /goldtrail camp 4 10, for example. Set your actual rate with /goldtrail rate."
     end
     return rate
 end
@@ -93,13 +93,13 @@ local function lootValue(outputs, rate, quotes, details)
         end)
         for _, line in ipairs(lines) do
             local output, q = line.output, line.quote
-            local hourly = rate and not output.perLootWindow and fmt(" → %.1f szt./h", rate * output.chance * output.qty) or ""
-            local contribution = line.contribution and (" Wkład na próbę: " .. A.Money(line.contribution) .. ".") or ""
-            local scope = output.perLootWindow and " w otwartych oknach łupu" or ""
-            details[#details + 1] = fmt("%s — szansa %.2f%%%s, %.2f szt. przy trafieniu%s. %s. Sprzedaż: %s.%s",
+            local hourly = rate and not output.perLootWindow and fmt(" → %.1f items/hour", rate * output.chance * output.qty) or ""
+            local contribution = line.contribution and (" Value per attempt: " .. A.Money(line.contribution) .. ".") or ""
+            local scope = output.perLootWindow and " in opened loot windows" or ""
+            details[#details + 1] = fmt("%s — %.2f%%%s drop chance, %.2f items per drop%s. %s. Sold via: %s.%s",
                 q.name, 100 * output.chance, scope, output.qty, hourly, prices(q), line.channel, contribution)
             if output.perLootWindow then
-                details[#details + 1] = "Obserwację pominięto w wycenie. Brak przelicznika na jedno zabicie."
+                details[#details + 1] = "This observation is excluded from the estimate because it has no per-kill drop rate."
             end
             if output.sample and output.sample > 0 then
                 local chance, sample = output.chance, output.sample
@@ -107,14 +107,14 @@ local function lootValue(outputs, rate, quotes, details)
                 local denominator = 1 + zSquared / sample
                 local center = (chance + zSquared / (2 * sample)) / denominator
                 local margin = 1.96 * math.sqrt((chance * (1 - chance) + zSquared / (4 * sample)) / sample) / denominator
-                local unit = output.sampleUnit == "killed" and "zabić" or "okien łupu"
-                details[#details + 1] = fmt("Próba: %d %s. Przedział ufności 95%%: %.1f–%.1f%%.", sample, unit,
+                local unit = output.sampleUnit == "killed" and "kills" or "loot windows"
+                details[#details + 1] = fmt("Sample: %d %s. 95%% confidence interval: %.1f–%.1f%%.", sample, unit,
                     100 * math.max(0, center - margin), 100 * math.min(1, center + margin))
             end
             if output.source then details[#details + 1] = output.source end
             if not output.perLootWindow and rate and rate >= 1 and output.chance < 0.1 then
                 local attempts = floor(rate)
-                details[#details + 1] = fmt("Po %d niezależnych próbach szansa, że ani razu nie wypadnie %s, wynosi ok. %.0f%%.", attempts, q.name, 100 * (1 - output.chance)^attempts)
+                details[#details + 1] = fmt("After %d independent attempts, the chance of getting no %s is about %.0f%%.", attempts, q.name, 100 * (1 - output.chance)^attempts)
             end
         end
     end
@@ -127,30 +127,30 @@ local function routeRow(route, profile, quotes, includeDetails, estimates)
     local buffer = combat and (A.charDB.mobBuffer or 4) or 0
     if profile.level + buffer < route.min
         or (route.skill and (not skill or (skill.effectiveRank or skill.rank) < route.rank)) then return end
-    local required = combat and "Tempo zależy od różnicy poziomów" or fmt("Postać od poz. %d", route.min)
-    if route.skill then required = required .. fmt(" · %s %d (masz %d)", skill.name, route.rank, skill.effectiveRank or skill.rank) end
-    if route.mobLow and route.mobHigh then required = required .. fmt(" · przeciwnicy %d–%d", route.mobLow, route.mobHigh) end
+    local required = combat and "Rate depends on the level difference" or fmt("Character level %d+", route.min)
+    if route.skill then required = required .. fmt(" · %s %d (you have %d)", skill.name, route.rank, skill.effectiveRank or skill.rank) end
+    if route.mobLow and route.mobHigh then required = required .. fmt(" · mob levels %d–%d", route.mobLow, route.mobHigh) end
     local campKey = combat and (route.campKey or route.id) or nil
     local row = {id = route.id, kind = route.kind, name = route.name, subtitle = route.place, campKey = campKey, spot = route.spot}
     if route.territory and route.territory ~= "Contested" and route.territory ~= profile.faction and profile.faction then
-        row.subtitle = row.subtitle .. " · teren drugiej frakcji"
+        row.subtitle = row.subtitle .. " · opposing faction territory"
     end
     local risk = route.risk
     if route.faction and route.faction ~= profile.faction then
-        risk = risk .. " Uważaj na strażników i wrogie osady po drodze."
+        risk = risk .. " Watch for guards and hostile settlements along the way."
     end
     if combat and not route.npcId and route.mobHigh and route.mobHigh > profile.level then
-        risk = risk .. " Cel może mieć wyższy poziom od postaci."
+        risk = risk .. " The target can be above your level."
     end
-    local d = {route.action, "Gdzie: " .. route.place, "Wymagania: " .. required .. ". " .. route.requirements,
-        "Ryzyko: " .. risk}
+    local d = {route.action, "Where: " .. route.place, "Requirements: " .. required .. ". " .. route.requirements,
+        "Risk: " .. risk}
     local rate = routePace(route, profile, row, d)
     local killValue, killVendor, killPriced, killCount = 0, 0, 0, 0
     if route.killLoot then
-        d[#d + 1] = "Łup po zabiciu"
+        d[#d + 1] = "Kill loot"
         killCount = #route.killLoot
         killValue, killVendor, killPriced = lootValue(route.killLoot, rate, quotes, includeDetails and d)
-        d[#d + 1] = "Łup ze skórowania"
+        d[#d + 1] = "Skinning loot"
     end
     local estimate = estimates and estimates[route.outputs]
     if not estimate then
@@ -162,32 +162,32 @@ local function routeRow(route, profile, quotes, includeDetails, estimates)
     local complete = priced + killPriced == count + killCount
     if rate == 0 then
         row.value = 0
-        d[#d + 1] = "Przy zerowym tempie szacowany zarobek wynosi 0c na godzinę."
+        d[#d + 1] = "A rate of zero gives an estimated 0c per hour."
     elseif route.lootUnknown then
-        row.label = "Brak danych o łupie"
+        row.label = "No loot data"
     elseif count + killCount == 0 then
-        row.label = "Brak szansy na jedno zabicie"
+        row.label = "No per-kill drop rate"
     elseif rate == nil then
-        row.label = "Zmierz dostępność mobów"
+        row.label = "Measure mob availability"
         if complete or priced > 0 then
-            d[#d + 1] = "Wartość wycenionego łupu na próbę: " .. A.Money(value + killValue) .. "."
+            d[#d + 1] = "Estimated loot value per attempt: " .. A.Money(value + killValue) .. "."
         end
     elseif complete or (route.npcId and priced > 0) then
         row.value = rate * (value + killValue)
         row.partial = not complete
-        d[#d + 1] = "Wartość łupów za 60 min: " .. A.Money(row.value) .. ". U kupca: " .. A.Money(rate * (vendor + killVendor)) .. ". Dojazd i naprawy są poza kalkulacją."
-        if combat then d[#d + 1] = "Wartość wycenionego łupu na próbę: " .. A.Money(value + killValue) .. "." end
+        d[#d + 1] = "Loot value per hour: " .. A.Money(row.value) .. ". Vendor value: " .. A.Money(rate * (vendor + killVendor)) .. ". The estimate excludes travel and repairs."
+        if combat then d[#d + 1] = "Estimated loot value per attempt: " .. A.Money(value + killValue) .. "." end
         if observedPriced > 0 then
-            d[#d + 1] = "Przedmioty z pomiarów Forever wnoszą do wyniku " .. A.Money(rate * observedValue) .. " / 60 min."
+            d[#d + 1] = "Items measured in Forever contribute " .. A.Money(rate * observedValue) .. " / 60 min."
         end
         if not complete then
-            d[#d + 1] = fmt("Częściowa wycena: jest cena dla %d z %d pozycji łupu.", priced, count)
+            d[#d + 1] = fmt("Partial estimate: prices are available for %d of %d loot entries.", priced, count)
         end
     else
-        row.label = "Brak danych o łupie"
+        row.label = "No loot data"
     end
     if includeDetails then
-        d[#d + 1] = "Podstawa szacunku: " .. route.source
+        d[#d + 1] = "Estimate source: " .. route.source
         d[#d + 1] = saleAssumptions()
         row.details = d
     else
@@ -211,7 +211,7 @@ local function shoppingCost(inputs, batch, details)
         cost = cost + consumed
         outlay = outlay + spend
         if details then
-            details[#details + 1] = fmt("%s ×%d na wykonanie · w torbach %d · %s.", input.quote.name, input.qty, input.have, source)
+            details[#details + 1] = fmt("%s ×%d per craft · in bags %d · %s.", input.quote.name, input.qty, input.have, source)
         end
     end
     return math.ceil(outlay), cost / batch
@@ -233,9 +233,9 @@ local function craftRow(r, profile, quotes, inventory, purse, now)
     local out = A.Quote(quotes, r.output)
     local proceeds, channel = A.Sale(out)
     local row = {id = "craft-" .. r.id, kind = "craft", name = r.name, subtitle = skill.name}
-    local d = {fmt("Wytwórz %s w oknie %s. Uzysk z wykonania przyjęty w wycenie: %s szt.", r.name, skill.name, r.quantity),
-        fmt("Wymagania: znana receptura · %s %d/%d. %s", skill.name, skill.rank, skill.max or skill.rank, r.requirements or ""),
-        "Produkt: " .. out.name .. ". " .. prices(out) .. ". Sprzedaż: " .. channel .. "."}
+    local d = {fmt("Craft %s from the %s window. The estimate uses %s items per craft.", r.name, skill.name, r.quantity),
+        fmt("Requirements: known recipe · %s %d/%d. %s", skill.name, skill.rank, skill.max or skill.rank, r.requirements or ""),
+        "Output: " .. out.name .. ". " .. prices(out) .. ". Sold via: " .. channel .. "."}
     row.details = d
     local unknown, items = {}, {}
     for _, input in ipairs(r.inputs) do
@@ -247,39 +247,39 @@ local function craftRow(r, profile, quotes, inventory, purse, now)
     end
     local batch = A.charDB.batch
     if r.cooldownUntil and r.cooldownUntil > now then
-        row.label = "Czas odnowienia"
-        d[#d + 1] = fmt("Receptura będzie dostępna za ok. %d min. Otwórz ponownie profesję, aby sprawdzić odnowienie.", math.ceil((r.cooldownUntil - now) / 60))
+        row.label = "On cooldown"
+        d[#d + 1] = fmt("This recipe will be ready in about %d minutes. Reopen the profession window to check its cooldown.", math.ceil((r.cooldownUntil - now) / 60))
     elseif r.cooldownNeedsCheck then
-        row.label = "Sprawdź odnowienie"
-        d[#d + 1] = "Po ostatnim wykonaniu gra nie podała czasu odnowienia. Otwórz tę profesję, aby ponownie sprawdzić dostępność receptury."
+        row.label = "Check cooldown"
+        d[#d + 1] = "The game did not report a cooldown after the last craft. Reopen the profession window to check whether the recipe is ready."
     elseif #unknown > 0 then
-        row.label = "Brak ceny materiału"
-        d[#d + 1] = "Do wyceny brakuje ceny zakupu: " .. table.concat(unknown, ", ") .. ". Zeskanuj AH lub odwiedź kupca oferującego materiał."
+        row.label = "Missing material price"
+        d[#d + 1] = "Missing purchase price for: " .. table.concat(unknown, ", ") .. ". Scan the AH or visit a vendor that sells the material."
     elseif proceeds == nil then
-        row.label = "Brak danych produktu"
+        row.label = "No output item data"
     else
         if r.hasCooldown or r.cooldownUnknown then
             batch = 1
-            d[#d + 1] = r.cooldownUnknown and "Brak danych o czasie odnowienia. Plan obejmuje jedno wykonanie." or "Receptura z czasem odnowienia. Plan obejmuje jedno wykonanie."
+            d[#d + 1] = r.cooldownUnknown and "Cooldown data is unavailable. The plan covers one craft." or "This recipe has a cooldown. The plan covers one craft."
         end
         batch = affordableBatch(items, batch, purse)
         local cash, cost = shoppingCost(items, math.max(1, batch), d)
         local margin = proceeds * r.quantity - cost
-        d[#d + 1] = fmt("Jedno wykonanie: wpływ %s, materiały %s, marża %s. Materiały z toreb też mają wartość — liczymy koszt ich odkupienia.", A.Money(proceeds * r.quantity), A.Money(cost), A.Money(margin))
+        d[#d + 1] = fmt("Per craft: %s revenue, %s material cost, %s profit. Materials in your bags are valued at their replacement cost.", A.Money(proceeds * r.quantity), A.Money(cost), A.Money(margin))
         if batch == 0 then
-            row.label = "Za mało złota"
-            d[#d + 1] = fmt("Pierwsze wykonanie wymaga zakupów za %s. Przy sobie masz %s.", A.Money(cash), A.Money(purse))
+            row.label = "Insufficient gold"
+            d[#d + 1] = fmt("The first craft requires spending %s. You have %s on hand.", A.Money(cash), A.Money(purse))
         else
             row.value = batch * margin
-            d[#d + 1] = fmt("Plan: %d wykonań w jednej partii. Zakupy za %s po uwzględnieniu toreb, wynik całej partii %s. Limit partii ustawisz np. /szlak partia 5.", batch, A.Money(cash), A.Money(row.value))
+            d[#d + 1] = fmt("Plan: %d crafts per batch. Spend %s after using materials in your bags. Estimated profit for the batch: %s. Set the limit with /goldtrail batch 5, for example.", batch, A.Money(cash), A.Money(row.value))
         end
     end
-    if row.label and row.label ~= "Za mało złota" then
+    if row.label and row.label ~= "Insufficient gold" then
         for _, item in ipairs(items) do
-            d[#d + 1] = fmt("%s ×%d na wykonanie · w torbach %d.", item.quote.name, item.qty, item.have)
+            d[#d + 1] = fmt("%s ×%d per craft · in bags %d.", item.quote.name, item.qty, item.have)
         end
     end
-    d[#d + 1] = "Ryzyko: sprawdź dostępność i wielkość stosów na AH. Zakupy zakładają możliwość kupienia potrzebnej liczby sztuk po cenie notowania. Ranking zestawia jedną partię z godziną farmienia. Złoto z aukcji może wpłynąć później."
+    d[#d + 1] = "Risk: check availability and stack sizes on the AH. The estimate assumes you can buy the required quantity at the quoted price. The ranking compares one crafting batch with an hour of farming. Auction proceeds may arrive later."
     d[#d + 1] = saleAssumptions()
     return row
 end
@@ -306,7 +306,7 @@ function A.Rank()
         if route.kind ~= "mob" or not mobs or measured then
             local row = routeRow(route, profile, quotes, true)
             if row then
-                if measured then row.subtitle = row.subtitle .. " · własny pomiar" end
+                if measured then row.subtitle = row.subtitle .. " · measured rate" end
                 rows[#rows + 1] = row
             end
         end
@@ -327,6 +327,6 @@ function A.Rank()
         return a.id < b.id
     end)
     local ah = A.AuctionAPI()
-    local market = ah and ah.GetAuctionPriceByItemID and "AH: notowania do 7 dni" or "AH: włącz Auctionator i wykonaj skan"
-    return profile, rows, fmt("%s  ·  %d receptur  ·  Otwórz okno każdej profesji, aby wczytać receptury.\n%s", market, #recipes, mobStatus or "")
+    local market = ah and ah.GetAuctionPriceByItemID and "AH: quotes up to 7 days old" or "AH: enable Auctionator and run a scan"
+    return profile, rows, fmt("%s  ·  %d recipes  ·  Open each profession window to load its recipes.\n%s", market, #recipes, mobStatus or "")
 end

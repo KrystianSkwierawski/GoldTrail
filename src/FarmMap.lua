@@ -1,8 +1,8 @@
 local addonName, A = ...
-local PIN = "SzlakZlotaFarmPinTemplate"
+local PIN = "GoldTrailFarmPinTemplate"
 local provider, displayed, guidedRow, guidedStops
 
-SzlakZlotaFarmPinMixin = {}
+GoldTrailFarmPinMixin = {}
 
 local pinMethods = {}
 function pinMethods:OnLoad()
@@ -59,7 +59,7 @@ local function showPins(stops)
     displayed = stops
     if not provider then
         if not (WorldMapFrame and MapCanvasDataProviderMixin and MapCanvasPinMixin) then return false end
-        Mixin(SzlakZlotaFarmPinMixin, MapCanvasPinMixin, pinMethods)
+        Mixin(GoldTrailFarmPinMixin, MapCanvasPinMixin, pinMethods)
         provider = CreateFromMixins(MapCanvasDataProviderMixin)
         function provider:RemoveAllData() self:GetMap():RemoveAllPinsByTemplate(PIN) end
         provider.RefreshAllData = refreshPins
@@ -111,7 +111,7 @@ function A.ShowFarmMap(row)
     local spot = A.FarmSpot(row)
     if not spot then return false end
     if InCombatLockdown() then
-        A.Message("Poczekaj na koniec walki, aby wyznaczyć szlak.")
+        A.Message("Leave combat before starting route guidance.")
         return false
     end
 
@@ -142,11 +142,11 @@ function A.ShowFarmMap(row)
     local shown = map and map:IsShown() and map:GetMapID() == spot.map and marked
     if not shown then
         local zone = C_Map.GetMapInfo(spot.map)
-        A.Message(string.format("Spot możesz znaleźć na mapie %s (%.1f, %.1f).",
+        A.Message(string.format("Find the farming spot on the %s map (%.1f, %.1f).",
             zone and zone.name or row.subtitle, first.x * 100, first.y * 100))
     elseif not guiding then
-        A.Message(api and "Punkty farmy są na mapie. Shortest Path Forever nie uruchomił prowadzenia."
-            or "Punkty farmy są na mapie. Prowadzenie jest dostępne z dodatkiem Shortest Path Forever.")
+        A.Message(api and "Farming points are on the map. Shortest Path Forever could not start guidance."
+            or "Farming points are on the map. Install Shortest Path Forever for route guidance.")
     end
     return shown
 end

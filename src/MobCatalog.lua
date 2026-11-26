@@ -14,10 +14,10 @@ local territory = {
     [1421] = "Horde", [1454] = "Horde", [1456] = "Horde", [1458] = "Horde",
 }
 local ranks = {
-    [1] = "Elita. Sprawdź, czy postać może ją bezpiecznie pokonać.",
-    [2] = "Rzadka elita. Licz się z trudną walką i długim oczekiwaniem na odrodzenie.",
-    [3] = "Boss. Może wymagać grupy i mieć długi czas odrodzenia.",
-    [4] = "Rzadki mob. Licz się z długim oczekiwaniem na odrodzenie.",
+    [1] = "Elite. Check whether your character can defeat it safely.",
+    [2] = "Rare elite. Expect a tough fight and a long respawn.",
+    [3] = "Boss. May require a group and have a long respawn.",
+    [4] = "Rare mob. Expect a long respawn.",
 }
 
 local catalog, lastQuery
@@ -145,7 +145,7 @@ local function classicImportFor(id)
     if not data then return end
     local drops = importedClassicCache[id]
     if not drops then
-        local source = A.mobClassicLootSource or "Zewnętrzne dane Classic"
+        local source = A.mobClassicLootSource or "External Classic data"
         drops = {}
         for itemID, percent, quantity in data:gmatch("(%d+)/([%d.]+)/([%d.]+)") do
             drops[#drops + 1] = {id = tonumber(itemID), chance = tonumber(percent) / 100,
@@ -170,10 +170,10 @@ local function addRoutes(routes, profile, low, entry, state, upper, mapInfo)
     local reference = classicImportFor(id)
     local source
     if reference then
-        source = A.mobClassicLootSource or "Zewnętrzne dane Classic. Szanse przybliżone dla Forever."
+        source = A.mobClassicLootSource or "External Classic data. Drop rates are estimates for Forever."
     elseif state.classic[id] then
         reference = state.classic[id]
-        source = classicSource .. ". Szanse przybliżone dla Forever. Przyjęto 1 sztukę przy trafieniu."
+        source = classicSource .. ". Drop rates are estimates for Forever. Assumes one item per drop."
     end
     local outputs = reference or empty
     if imported and imported.outputs and #imported.outputs > 0 then
@@ -190,10 +190,10 @@ local function addRoutes(routes, profile, low, entry, state, upper, mapInfo)
         for _, output in ipairs(reference or empty) do
             if not observed[output.id] then outputs[#outputs + 1] = output end
         end
-        local importSource = "Pomiary Forever opisane przy poszczególnych przedmiotach."
-        source = #outputs > #imported.outputs and importSource .. " Dane do wyceny uzupełnia " .. source or importSource
+        local importSource = "Forever observations are listed with each item."
+        source = #outputs > #imported.outputs and importSource .. " The estimate also draws on " .. source or importSource
     end
-    source = source or "QuestieDB (Forever). Brak danych o szansach na łup."
+    source = source or "QuestieDB (Forever). No drop-rate data."
 
     for area, coordinates in pairs(spawns) do
         local map = state.maps[area]
@@ -214,29 +214,29 @@ local function addRoutes(routes, profile, low, entry, state, upper, mapInfo)
                 local owner = territory[map]
                 local foreign = owner and profile.faction and owner ~= profile.faction
                 if foreign then
-                    risk[#risk + 1] = "Teren drugiej frakcji. Uważaj na straże i zagrożenie PvP zależne od zasad serwera."
+                    risk[#risk + 1] = "Enemy faction territory. Watch out for guards and PvP based on your realm rules."
                 elseif friendly == "A" or friendly == "H" then
-                    risk[#risk + 1] = "Cel sprzyja drugiej frakcji. Uważaj na pobliskie straże i reakcję NPC."
+                    risk[#risk + 1] = "The target is friendly to the other faction. Watch for nearby guards and NPCs that may assist it."
                 end
                 if high > upper then
-                    risk[#risk + 1] = fmt("W tym miejscu cel występuje do poz. %d. Do oszacowania tempa wybieraj cele do poz. %d.", high, upper)
+                    risk[#risk + 1] = fmt("This target spawns up to level %d here. The pace estimate assumes targets up to level %d.", high, upper)
                 elseif high > profile.level then
-                    risk[#risk + 1] = fmt("Cele z tej trasy mogą być do %d poz. wyżej od postaci.", high - profile.level)
+                    risk[#risk + 1] = fmt("Targets on this route can be up to %d levels above your character.", high - profile.level)
                 end
                 if ranks[rank] then risk[#risk + 1] = ranks[rank] end
-                risk[#risk + 1] = "Tempo zależy od odrodzeń, rozstawienia mobów i konkurencji."
+                risk[#risk + 1] = "Pace depends on respawn times, spacing, and competition."
                 local measure = A.mobCampMeasurements[id]
                 if not measure and (rank == 2 or rank == 3 or rank == 4 or count <= 1) then
-                    measure = "Wynik godzinowy wymaga pomiaru tempa lub dostępności celów."
+                    measure = "An hourly estimate requires a measured pace or target availability."
                 end
                 routes[#routes + 1] = {
                     id = routeID, npcId = id, areaId = area, kind = "mob", campKey = campKey,
                     name = name, min = low, mobLow = low, mobHigh = high, territory = owner,
                     mobRank = rank, spawnCount = count, paceMobLevel = min(high, upper),
                     pace = min(60, 24 + 4 * count) * (rank == 1 and 0.5 or 1),
-                    place = info.name or ("Obszar #" .. area),
-                    action = "Użyj „Pokaż na mapie”, żeby sprawdzić skupisko punktów występowania celu.",
-                    requirements = fmt("Punkty występowania w tym skupisku według QuestieDB dla WoW Forever: %d.", count),
+                    place = info.name or ("Area #" .. area),
+                    action = "Select Show on Map to see where the targets spawn.",
+                    requirements = fmt("QuestieDB lists %d spawn points in this cluster for WoW Forever.", count),
                     measureCamp = measure, risk = table.concat(risk, " "), source = source,
                     outputs = outputs, lootUnknown = #outputs == 0, spot = {map = map, points = points},
                 }
@@ -252,7 +252,7 @@ function A.GetMobRoutes(profile, buffer)
     local npc = db and db.Npc
     if not (zone and npc and npc.GetAllIds and npc.minLevel and npc.maxLevel and npc.spawns
         and npc.friendlyToFaction and npc.name and npc.rank) then
-        return nil, "Włącz QuestieDB dla WoW Forever. Pokazano zapisane trasy."
+        return nil, "Enable QuestieDB for WoW Forever to see dynamic routes. Showing built-in routes."
     end
     if not catalog or catalog.db ~= db or catalog.zone ~= zone then
         catalog, lastQuery = buildCatalog(db, zone), nil
@@ -273,8 +273,8 @@ function A.GetMobRoutes(profile, buffer)
             if entry.high >= lower then addRoutes(routes, profile, low, entry, catalog, upper, mapInfo) end
         end
     end
-    local coverage = A.mobLootUpdated and ("łupy z " .. A.mobLootUpdated) or "łupy Classic Era"
-    local status = fmt("QuestieDB · zakres %d–%d · %s", lower, upper, coverage)
+    local coverage = A.mobLootUpdated and ("loot data from " .. A.mobLootUpdated) or "Classic Era loot"
+    local status = fmt("QuestieDB · levels %d–%d · %s", lower, upper, coverage)
     lastQuery = {level = profile.level, buffer = buffer, faction = profile.faction,
         loot = A.mobLoot, classic = A.mobClassicLoot, updated = A.mobLootUpdated, routes = routes, status = status}
     return routes, status

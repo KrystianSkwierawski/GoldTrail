@@ -1,6 +1,6 @@
 -- Run from the addon directory with: lua tests/profession-cache.lua
 local A = {}
-assert(loadfile("Character.lua"))("SzlakZlota", A)
+assert(loadfile("src/Character.lua"))("GoldTrail", A)
 
 local alchemy = 171
 local tailoring = 197

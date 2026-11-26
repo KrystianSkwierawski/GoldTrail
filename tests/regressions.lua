@@ -21,13 +21,13 @@ local function recipe(id, hasCooldown)
 end
 local recipes = {[501] = recipe(501, false), [502] = recipe(502, false), [503] = recipe(503, true),
     [504] = recipe(504, false)}
-SzlakZlotaCharDB = {vendorOnly = true, recipes = {[171] = recipes}, camps = {
+GoldTrailCharDB = {vendorOnly = true, recipes = {[171] = recipes}, camps = {
     ["mob-1400-11"] = {count = 3, minutes = 10},
     ["mob-8600-139"] = {count = 2, minutes = 10},
     ["epl-bats"] = {count = 5, minutes = 10},
 }}
 for _, module in ipairs({"Routes", "FarmSpots", "MobCatalog", "Character", "Market", "Ranking", "FarmMap", "Main"}) do
-    assert(loadfile(module .. ".lua"))("SzlakZlota", A)
+    assert(loadfile("src/" .. module .. ".lua"))("GoldTrail", A)
 end
 local profile = {level = 60, faction = "Alliance", skillsReady = true, skills = {
     [393] = {name = "Skinning", rank = 300}, [171] = {name = "Alchemy", rank = 300}}}
@@ -47,7 +47,7 @@ local function near(actual, expected)
     assert(type(actual) == "number" and math.abs(actual - expected) < 1e-6,
         "Expected " .. tostring(expected) .. ", got " .. tostring(actual))
 end
-fire("ADDON_LOADED", "SzlakZlota")
+fire("ADDON_LOADED", "GoldTrail")
 assert(A.charDB.camps["wetlands-crocolisk"].count == 3 and not A.charDB.camps["mob-1400-11"])
 assert(A.charDB.camps["epl-bats"].count == 5 and not A.charDB.camps["mob-8600-139"])
 A.ResetFarmSettings()
@@ -57,21 +57,32 @@ flush()
 local spellbinder = "wpl-crusader"
 A.selectedFarm = row(spellbinder)
 assert(A.selectedFarm.value == nil and row("felwood-water").value == nil)
-local slash = SlashCmdList.SZLAKZLOTA
-slash("oboz 4 10")
+local slash = SlashCmdList.GOLDTRAIL
+assert(SLASH_GOLDTRAIL1 == "/goldtrail" and SLASH_GOLDTRAIL2 == "/gt")
+local toggled = false
+A.ToggleWindow = function() toggled = true end
+slash("")
+assert(toggled)
+slash("batch 3")
+assert(A.charDB.batch == 3)
+slash("batch 5")
+slash("sellthrough 50")
+assert(A.charDB.sellThrough == 50)
+slash("sellthrough 70")
+slash("camp 4 10")
 near(row(spellbinder).value, 24 * 0.346 * 2 * 100)
-slash("tempo 30")
+slash("rate 30")
 near(row(spellbinder).value, 30 * 0.346 * 2 * 100)
-slash("tempo auto")
-slash("oboz 1 120")
+slash("rate auto")
+slash("camp 1 120")
 near(row(spellbinder).value, 0.5 * 0.346 * 2 * 100)
-slash("oboz 0 10")
+slash("camp 0 10")
 missing[14047] = true
 near(row(spellbinder).value, 0)
-slash("oboz auto")
-slash("tempo 0")
+slash("camp auto")
+slash("rate 0")
 near(row(spellbinder).value, 0)
-slash("tempo auto")
+slash("rate auto")
 assert(row(spellbinder).value == nil)
 missing[14047] = nil
 
@@ -79,7 +90,7 @@ local skin = "wetlands-crocolisk-skin"
 local killLoot, skinLoot = (0.594 + 0.551) * 100, (0.507 + 0.419 + 0.049 + 0.024) * 100
 near(row(skin).value, 47 * (killLoot + skinLoot))
 A.selectedFarm = row(skin)
-slash("oboz 4 10")
+slash("camp 4 10")
 near(row(skin).value, 24 * (killLoot + skinLoot))
 near(row("wetlands-crocolisk").value, 24 * killLoot)
 missing[3667] = true
@@ -120,7 +131,7 @@ A.ResetFarmSettings()
 near(row(skin).value, 47 * (killLoot + skinLoot))
 near(row("wetlands-crocolisk").value, 57 * killLoot)
 assert(row(spellbinder).value == nil)
-assert(SzlakZlotaCharDB.recipes[171] == recipes)
+assert(GoldTrailCharDB.recipes[171] == recipes)
 
 local combat, visitedMap, visible = false, nil, false
 local pins, navigation, activeStop = {}, {}, nil
@@ -129,11 +140,11 @@ local map = {
     IsShown = function() return visible end,
     GetMapID = function() return visitedMap end,
     RemoveAllPinsByTemplate = function() pins = {} end,
-    AcquirePin = function(_, template, stop) assert(template == "SzlakZlotaFarmPinTemplate"); pins[#pins + 1] = stop end,
+    AcquirePin = function(_, template, stop) assert(template == "GoldTrailFarmPinTemplate"); pins[#pins + 1] = stop end,
 }
 C_Map = {
     OpenWorldMap = function(id) visitedMap, visible = id, true end,
-    GetMapInfo = function(id) return {name = "Mapa " .. id} end,
+    GetMapInfo = function(id) return {name = "Map " .. id} end,
     GetBestMapForUnit = function() return 1429 end,
     GetPlayerMapPosition = function() return {GetXY = function() return 0.29, 0.73 end} end,
 }
@@ -151,12 +162,12 @@ MapCanvasPinMixin = {}
 MapCanvasDataProviderMixin = {GetMap = function(self) return self.map end}
 ShortestPathForever = {API = {
     NavigateRoute = function(owner, stops)
-        assert(owner == "SzlakZlota")
+        assert(owner == "GoldTrail")
         navigation[#navigation + 1] = stops
         activeStop = 1
         return true
     end,
-    CurrentStop = function(owner) assert(owner == "SzlakZlota"); return activeStop end,
+    CurrentStop = function(owner) assert(owner == "GoldTrail"); return activeStop end,
 }}
 local wolves = row("elwynn-wolf")
 assert(A.ShowFarmMap(wolves))
@@ -314,22 +325,22 @@ local function mobRows()
 end
 local mobs = mobRows()
 local foreign = assert(mobs["mob-101000-12"])
-assert(foreign.subtitle:find("teren drugiej frakcji", 1, true))
+assert(foreign.subtitle:find("opposing faction territory", 1, true))
 assert(A.FarmSpot(foreign).map == 1429)
 near(foreign.value, 14 * 130)
 local details = table.concat(foreign.loadDetails(), "\n")
-assert(details:find("40 okien łupu", 1, true))
+assert(details:find("40 loot windows", 1, true))
 assert(details:find("Test observations", 1, true))
 assert(details:find("Test Classic", 1, true))
-assert(details:find("80.00% w otwartych oknach łupu", 1, true))
-assert(details:find("item 9004 — szansa 10.00%", 1, true))
-assert(details:find("Brak przelicznika na jedno zabicie", 1, true))
+assert(details:find("80.00% in opened loot windows", 1, true))
+assert(details:find("item 9004 — 10.00% drop chance", 1, true))
+assert(details:find("no per-kill drop rate", 1, true))
 assert(mobs["mob-101001-12"].value > 0)
 assert(mobs["mob-101005-12"].value == nil)
-assert(mobs["mob-101005-12"].label == "Brak szansy na jedno zabicie")
+assert(mobs["mob-101005-12"].label == "No per-kill drop rate")
 local conditionalDetails = table.concat(mobs["mob-101005-12"].loadDetails(), "\n")
-assert(not conditionalDetails:find("szt./h", 1, true))
-assert(not conditionalDetails:find("niezależnych próbach", 1, true))
+assert(not conditionalDetails:find("items/hour", 1, true))
+assert(not conditionalDetails:find("independent attempts", 1, true))
 assert(not mobs["mob-101002-12"] and not mobs["mob-101003-12"] and not mobs["mob-101004-12"])
 assert(not mobs["mob-101006-99"])
 assert(not mobs["elwynn-bandit"])
@@ -338,7 +349,7 @@ foreign = mobRows()["mob-101000-12"]
 assert(foreign.partial)
 near(foreign.value, 14 * 110)
 missing[9002] = nil
-slash("bufor 2")
+slash("level 2")
 mobs = mobRows()
 assert(A.charDB.mobBuffer == 2 and not mobs["mob-101000-12"] and mobs["mob-101001-12"])
 profile.level = 23
@@ -349,31 +360,31 @@ local dynamicCrocolisk = row("mob-1400-11")
 assert(dynamicCrocolisk.campKey == row(skin).campKey)
 assert(A.FarmSpot(dynamicCrocolisk).points == A.FarmSpot(row(skin)).points)
 A.selectedFarm = dynamicCrocolisk
-slash("oboz 4 10")
+slash("camp 4 10")
 near(row("mob-1400-11").value, 24 * 50)
 near(row(skin).value, 24 * (killLoot + skinLoot))
 assert(not mobRows()["wetlands-crocolisk"])
 A.selectedFarm = row(skin)
-slash("oboz 2 10")
+slash("camp 2 10")
 near(row("mob-1400-11").value, 12 * 50)
-slash("oboz auto")
+slash("camp auto")
 near(row("mob-1400-11").value, 32 * 50)
 profile.level = 8
 A.charDB.pace = {["elwynn-bandit"] = 30}
 local legacy = assert(mobRows()["elwynn-bandit"])
-assert(legacy.subtitle:find("własny pomiar", 1, true))
+assert(legacy.subtitle:find("measured rate", 1, true))
 near(legacy.value, 30 * 0.318 * 1.5 * 100)
 
 profile.level = 55
 mobs = mobRows()
 local dynamicSpellbinder, dynamicHorror = mobs["mob-4494-12"], mobs["mob-7132-12"]
-assert(dynamicSpellbinder.label == "Zmierz dostępność mobów" and dynamicSpellbinder.value == nil)
-assert(dynamicHorror.label == "Zmierz dostępność mobów" and dynamicHorror.value == nil)
+assert(dynamicSpellbinder.label == "Measure mob availability" and dynamicSpellbinder.value == nil)
+assert(dynamicHorror.label == "Measure mob availability" and dynamicHorror.value == nil)
 A.selectedFarm = dynamicSpellbinder
-slash("oboz 4 10")
+slash("camp 4 10")
 near(mobRows()["mob-4494-12"].value, 24 * 0.2 * 100)
 A.selectedFarm = dynamicHorror
-slash("tempo 20")
+slash("rate 20")
 near(mobRows()["mob-7132-12"].value, 20 * 0.1 * 100)
 
 local frames = {}
@@ -397,7 +408,7 @@ local function frame()
 end
 CreateFrame, UIParent, UISpecialFrames, StaticPopupDialogs = frame, frame(), {}, {}
 unpack, tinsert = unpack or table.unpack, table.insert
-assert(loadfile("Window.lua"))("SzlakZlota", A)
+assert(loadfile("src/Window.lua"))("GoldTrail", A)
 local ranked = {}
 for i = 1, 61 do ranked[i] = {id = tostring(i), kind = "mob"} end
 A.Rank = function() return profile, ranked, "" end

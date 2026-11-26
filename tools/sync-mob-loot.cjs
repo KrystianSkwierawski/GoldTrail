@@ -6,7 +6,7 @@ const { parseArgs } = require('node:util');
 
 const endpoint = new URL('https://everloot.app/api/rollups/drops');
 const efficientEndpoint = new URL('https://raw.githubusercontent.com/valcheffnet/DropTables/main/data/imports/eglink.json');
-const outputFile = resolve(__dirname, '..', 'MobLoot.lua');
+const outputFile = resolve(__dirname, '..', 'src', 'MobLoot.lua');
 const everlootCredit = 'Data from Everloot (https://everloot.app), CC BY-SA 4.0.';
 const efficientCredit = 'Data from Efficient Games (https://efficient.games), CC BY 4.0.';
 const dropTablesCredit = 'Drop Tables contributors, https://github.com/valcheffnet/DropTables, CC BY-SA 4.0.';
@@ -36,8 +36,8 @@ async function fetchPage(url, provider, apiKey, fetchImpl, wait) {
     }
     if (!response.ok) {
         const retryAfter = response.headers.get('retry-after');
-        const advice = retryAfter ? ` Spróbuj ponownie za ${retryAfter} s.` : '';
-        throw new Error(`${provider} zwrócił HTTP ${response.status}.${advice}`);
+        const advice = retryAfter ? ` Retry after ${retryAfter} seconds.` : '';
+        throw new Error(`${provider} returned HTTP ${response.status}.${advice}`);
     }
     return response.json();
 }
@@ -50,7 +50,7 @@ function collectRates(rates, lootByNpc) {
             !positiveInteger(rate.drops) || rate.drops > rate.kills ||
             !Number.isFinite(rate.rate) || Math.abs(rate.rate - rate.drops / rate.kills) > 1e-8 ||
             !Number.isSafeInteger(rate.reporters) || rate.reporters < 0 || typeof rate.public !== 'boolean') {
-            throw new Error('W odpowiedzi Everloot jest niepoprawny wiersz łupu NPC.');
+            throw new Error('The Everloot response contains an invalid NPC loot record.');
         }
         if (!rate.public || rate.reporters < 3 || rate.kills < minimumSample) continue;
         let items = lootByNpc.get(rate.sourceNpcId);
@@ -58,7 +58,7 @@ function collectRates(rates, lootByNpc) {
             items = new Map();
             lootByNpc.set(rate.sourceNpcId, items);
         }
-        if (items.has(rate.itemId)) throw new Error('Everloot zwrócił powtórzony wiersz łupu NPC.');
+        if (items.has(rate.itemId)) throw new Error('Everloot returned a duplicate NPC loot record.');
         items.set(rate.itemId, {
             chance: `${rate.drops} / ${rate.kills}`,
             quantity: '1',
@@ -82,30 +82,30 @@ async function fetchLoot({apiKey, fetchImpl = fetch, wait = delay} = {}) {
             page.attribution?.licenceUrl !== licence || page.offset !== offset ||
             !Number.isSafeInteger(page.total) || page.total < 0 || !positiveInteger(page.limit) ||
             page.limit > requestedLimit || !Object.hasOwn(page, 'next')) {
-            throw new Error('Everloot zwrócił niekompletną lub nieznaną odpowiedź.');
+            throw new Error('Everloot returned an incomplete or unrecognized response.');
         }
         total ??= page.total;
         dataAsOf ??= page.dataAsOf;
         if (page.total !== total || page.dataAsOf !== dataAsOf) {
-            throw new Error('Dane Everloot zmieniły się w trakcie pobierania. Ponów synchronizację.');
+            throw new Error('Everloot data changed during download. Run the sync again.');
         }
         const pageSize = page.rates.length + page.measuredZeros.length;
         if (pageSize !== Math.min(page.limit, total - offset)) {
-            throw new Error('Everloot zwrócił niepełną stronę danych.');
+            throw new Error('Everloot returned an incomplete page.');
         }
         collectRates(page.rates, lootByNpc);
         offset += pageSize;
         if (page.next === null && offset === total) break;
         if (typeof page.next !== 'string' || offset >= total) {
-            throw new Error('Everloot zwrócił niepoprawną paginację.');
+            throw new Error('Everloot returned invalid pagination data.');
         }
         url = new URL(page.next, endpoint);
         if (url.origin !== endpoint.origin || url.pathname !== endpoint.pathname || url.username || url.password ||
             url.searchParams.get('offset') !== String(offset) || url.searchParams.get('limit') !== String(page.limit)) {
-            throw new Error('Everloot zwrócił nieoczekiwany adres kolejnej strony.');
+            throw new Error('Everloot returned an unexpected next-page URL.');
         }
     }
-    if (lootByNpc.size === 0) throw new Error('Everloot nie zwrócił obserwacji łupu NPC spełniających próg próby.');
+    if (lootByNpc.size === 0) throw new Error('Everloot returned no NPC loot observations that met the minimum sample size.');
     return { dataAsOf: new Date(dataAsOf).toISOString(), lootByNpc };
 }
 
@@ -114,7 +114,7 @@ function parseEfficientBucket(bucket) {
     const { kills, lootable, opened, items } = bucket;
     if (![kills, lootable, opened].every(nonnegativeInteger) || opened > lootable || lootable > kills ||
         !items || typeof items !== 'object') {
-        throw new Error('Drop Tables zwrócił niepoprawne liczniki łupu EG Link.');
+        throw new Error('Drop Tables returned invalid EG Link loot counts.');
     }
     if (opened < minimumSample) return;
     const output = new Map();
@@ -122,7 +122,7 @@ function parseEfficientBucket(bucket) {
     for (const [itemId, { drops, qty }] of Object.entries(items)) {
         if (!positiveInteger(Number(itemId)) || !positiveInteger(drops) || drops > opened ||
             !positiveInteger(qty) || qty < drops) {
-            throw new Error('Drop Tables zwrócił niepoprawny wiersz łupu EG Link.');
+            throw new Error('Drop Tables returned an invalid EG Link loot record.');
         }
         output.set(Number(itemId), {
             chance: sample === undefined ? `(${drops} / ${opened}) * (${lootable} / ${kills})` : `${drops} / ${sample}`,
@@ -140,15 +140,15 @@ async function fetchEfficientLoot({fetchImpl = fetch, wait = delay} = {}) {
     if (!mobs || typeof mobs !== 'object' || Array.isArray(mobs) || feed.result.exporter !== 'eglink' ||
         feed.result.part !== 1 || feed.result.parts !== 1 || feed.partial !== false || feed.source?.license !== 'CC BY 4.0' ||
         !positiveInteger(feed.received) || !Number.isFinite(new Date(feed.received * 1000).valueOf())) {
-        throw new Error('Drop Tables zwrócił niekompletny lub nieznany eksport EG Link.');
+        throw new Error('Drop Tables returned an incomplete or unrecognized EG Link export.');
     }
     const lootByNpc = new Map();
     for (const [npcId, mob] of Object.entries(mobs)) {
-        if (!positiveInteger(Number(npcId))) throw new Error('Drop Tables zwrócił niepoprawny identyfikator NPC.');
+        if (!positiveInteger(Number(npcId))) throw new Error('Drop Tables returned an invalid NPC ID.');
         const result = parseEfficientBucket(mob.buckets?.['1']);
         if (result) lootByNpc.set(Number(npcId), result);
     }
-    if (lootByNpc.size === 0) throw new Error('Drop Tables nie zwrócił prób EG Link o wystarczającej wielkości.');
+    if (lootByNpc.size === 0) throw new Error('Drop Tables returned no EG Link observations that met the minimum sample size.');
     return { importedAt: new Date(feed.received * 1000).toISOString(), lootByNpc };
 }
 
@@ -173,19 +173,19 @@ function selectLoot(everloot, efficient) {
 
 function renderLoot({everloot, efficient, lootByNpc, dataAsOf}) {
     const lines = [
-        '-- Plik wygenerowany przez node tools/sync-mob-loot.cjs.',
+        '-- Generated by node tools/sync-mob-loot.cjs.',
         `-- ${everlootCredit}`,
         `-- ${efficientCredit}`,
         `-- ${dropTablesCredit}`,
-        `-- Licencja danych: ${licence}`,
-        '-- Połączono obserwacje według NPC i przedmiotu, preferując pomiary na zabicie.',
-        '-- W danych EG Link pochodzących z Drop Tables uwzględniono puste zwłoki i średnie wielkości stosów.',
+        `-- Data license: ${licence}`,
+        '-- Observations were merged by NPC and item, with priority given to per-kill rates.',
+        '-- EG Link data from Drop Tables accounts for corpses with no loot and average stack sizes.',
         'local _, A = ...',
         `A.mobLootUpdated = "${dataAsOf}"`,
         `A.mobLootEverlootUpdated = "${everloot.dataAsOf}"`,
         `A.mobLootEfficientImported = "${efficient.importedAt}"`,
-        `local everloot = "${everlootCredit} Dane do ${everloot.dataAsOf.slice(0, 10)} UTC. Udziały w otwartych oknach łupu. Przyjęto 1 szt. przy trafieniu."`,
-        `local efficient = "${efficientCredit} ${dropTablesCredit} Import z ${efficient.importedAt.slice(0, 10)} UTC. Szanse łupu po zabiciu uwzględniają otwarte okna i odsetek zwłok z łupem."`,
+        `local everloot = "${everlootCredit} Data through ${everloot.dataAsOf.slice(0, 10)} UTC. Rates are based on opened loot windows and assume one item per drop."`,
+        `local efficient = "${efficientCredit} ${dropTablesCredit} Imported on ${efficient.importedAt.slice(0, 10)} UTC. Per-kill drop rates account for opened loot windows and the share of corpses with loot."`,
         'A.mobLoot = {',
     ];
     for (const [npcId, items] of [...lootByNpc].sort(([left], [right]) => left - right)) {
@@ -215,7 +215,7 @@ async function syncLoot({target = outputFile, ...options} = {}) {
     const previousEfficient = previous.match(/^A\.mobLootEfficientImported = "([^"]+)"$/m)?.[1];
     if (Date.parse(previousEverloot) > Date.parse(everloot.dataAsOf) ||
         Date.parse(previousEfficient) > Date.parse(efficient.importedAt)) {
-        throw new Error('Pobrane dane są starsze od zapisanych.');
+        throw new Error('Downloaded data is older than the existing snapshot.');
     }
     const content = renderLoot(result);
     if (previous !== content) {
@@ -231,14 +231,17 @@ async function syncLoot({target = outputFile, ...options} = {}) {
 }
 
 async function installedLootPath(addonDir) {
-    const manifestPath = resolve(addonDir, 'SzlakZlota.toc');
-    const target = resolve(addonDir, 'MobLoot.lua');
+    const manifestPath = resolve(addonDir, 'GoldTrail.toc');
     const manifest = await readFile(manifestPath, 'utf8');
-    if (!manifest.split(/\r?\n/).some(line => line.trim().toLowerCase() === 'mobloot.lua')) {
-        throw new Error(`${manifestPath} nie ładuje pliku MobLoot.lua.`);
+    const entry = manifest.split(/\r?\n/)
+        .map(line => line.trim())
+        .find(line => /^(?:src[\\/])?MobLoot\.lua$/i.test(line));
+    if (!entry) {
+        throw new Error(`${manifestPath} does not load MobLoot.lua.`);
     }
+    const target = resolve(addonDir, ...entry.split(/[\\/]/));
     if (!(await lstat(target)).isFile()) {
-        throw new Error(`${target} musi być zwykłym plikiem.`);
+        throw new Error(`${target} must be a regular file.`);
     }
     return target;
 }
@@ -249,27 +252,26 @@ async function syncCommand(args) {
         options: {watch: {type: 'boolean'}, 'addon-dir': {type: 'string'}},
     });
     const addonDir = values['addon-dir'];
-    if (addonDir === '') throw new Error('Podaj ścieżkę po --addon-dir.');
-    const target = addonDir === undefined ? outputFile : await installedLootPath(addonDir);
+    if (addonDir === '') throw new Error('Provide a path after --addon-dir.');
     const apiKey = process.env.EVERLOOT_API_KEY;
 
     while (true) {
+        const target = addonDir === undefined ? outputFile : await installedLootPath(addonDir);
         try {
             const {everloot, efficient, lootByNpc} = await syncLoot({target, apiKey});
-            console.log(`Everloot ${everloot.dataAsOf} · EG Link ${efficient.importedAt} · obserwacje ${lootByNpc.size} NPC w ${target}`);
+            console.log(`Everloot ${everloot.dataAsOf} · EG Link ${efficient.importedAt} · observations for ${lootByNpc.size} NPCs in ${target}`);
         } catch (error) {
             if (!values.watch) throw error;
-            console.error(`Synchronizacja nie udała się. Kolejna próba za godzinę. ${error.message}`);
+            console.error(`Sync failed. Retrying in one hour. ${error.message}`);
         }
         if (!values.watch) return;
         await delay(refreshInterval);
-        if (addonDir !== undefined) await installedLootPath(addonDir);
     }
 }
 
 if (require.main === module) {
     syncCommand(process.argv.slice(2)).catch(error => {
-        console.error(`Synchronizacja nie udała się. ${error.message}`);
+        console.error(`Sync failed. ${error.message}`);
         process.exitCode = 1;
     });
 }
