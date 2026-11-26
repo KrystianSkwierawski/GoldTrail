@@ -1,0 +1,413 @@
+-- Run from the addon directory with: lua tests/regressions.lua
+local A, timers, events = {}, {}, {}
+local missing, professionOpen, now = {}, false, 100000
+local noOp = function() end
+CreateFrame = function()
+    return {RegisterEvent = noOp, RegisterUnitEvent = noOp, UnregisterEvent = noOp,
+        SetScript = function(_, key, fn) events[key] = fn end}
+end
+C_Timer = {After = function(_, fn) timers[#timers + 1] = fn end}
+SlashCmdList = {}
+GetMoney = function() return 10000 end
+GetServerTime = function() return now end
+C_Item = {GetItemInfo = function(id)
+    if missing[id] then return end
+    return "item " .. id, "item:" .. id, nil, nil, nil, nil, nil, nil, nil, nil, 100, nil, nil, 0
+end}
+ProfessionsFrame = {IsShown = function() return professionOpen end}
+local function recipe(id, hasCooldown)
+    return {id = id, name = "recipe " .. id, skill = 171, output = id + 5000,
+        quantity = 1, inputs = {}, hasCooldown = hasCooldown}
+end
+local recipes = {[501] = recipe(501, false), [502] = recipe(502, false), [503] = recipe(503, true),
+    [504] = recipe(504, false)}
+SzlakZlotaCharDB = {vendorOnly = true, recipes = {[171] = recipes}, camps = {
+    ["mob-1400-11"] = {count = 3, minutes = 10},
+    ["mob-8600-139"] = {count = 2, minutes = 10},
+    ["epl-bats"] = {count = 5, minutes = 10},
+}}
+for _, module in ipairs({"Routes", "FarmSpots", "MobCatalog", "Character", "Market", "Ranking", "FarmMap", "Main"}) do
+    assert(loadfile(module .. ".lua"))("SzlakZlota", A)
+end
+local profile = {level = 60, faction = "Alliance", skillsReady = true, skills = {
+    [393] = {name = "Skinning", rank = 300}, [171] = {name = "Alchemy", rank = 300}}}
+A.GetProfile = function() return profile end
+A.WindowVisible = function() return true end
+A.InitLauncher, A.Render = noOp, noOp
+local function fire(event, ...) events.OnEvent(nil, event, ...) end
+local function flush()
+    while #timers > 0 do table.remove(timers, 1)() end
+end
+local function row(id)
+    local _, rows = A.Rank()
+    for _, r in ipairs(rows) do if r.id == id then return r end end
+    error("Missing ranking row " .. id)
+end
+local function near(actual, expected)
+    assert(type(actual) == "number" and math.abs(actual - expected) < 1e-6,
+        "Expected " .. tostring(expected) .. ", got " .. tostring(actual))
+end
+fire("ADDON_LOADED", "SzlakZlota")
+assert(A.charDB.camps["wetlands-crocolisk"].count == 3 and not A.charDB.camps["mob-1400-11"])
+assert(A.charDB.camps["epl-bats"].count == 5 and not A.charDB.camps["mob-8600-139"])
+A.ResetFarmSettings()
+fire("PLAYER_LOGIN")
+flush()
+
+local spellbinder = "wpl-crusader"
+A.selectedFarm = row(spellbinder)
+assert(A.selectedFarm.value == nil and row("felwood-water").value == nil)
+local slash = SlashCmdList.SZLAKZLOTA
+slash("oboz 4 10")
+near(row(spellbinder).value, 24 * 0.346 * 2 * 100)
+slash("tempo 30")
+near(row(spellbinder).value, 30 * 0.346 * 2 * 100)
+slash("tempo auto")
+slash("oboz 1 120")
+near(row(spellbinder).value, 0.5 * 0.346 * 2 * 100)
+slash("oboz 0 10")
+missing[14047] = true
+near(row(spellbinder).value, 0)
+slash("oboz auto")
+slash("tempo 0")
+near(row(spellbinder).value, 0)
+slash("tempo auto")
+assert(row(spellbinder).value == nil)
+missing[14047] = nil
+
+local skin = "wetlands-crocolisk-skin"
+local killLoot, skinLoot = (0.594 + 0.551) * 100, (0.507 + 0.419 + 0.049 + 0.024) * 100
+near(row(skin).value, 47 * (killLoot + skinLoot))
+A.selectedFarm = row(skin)
+slash("oboz 4 10")
+near(row(skin).value, 24 * (killLoot + skinLoot))
+near(row("wetlands-crocolisk").value, 24 * killLoot)
+missing[3667] = true
+assert(row(skin).value == nil)
+missing[3667] = nil
+local sharedCampKeys = {}
+for _, campKey in pairs(A.sharedFarmCamps) do sharedCampKeys[campKey] = true end
+for _, route in ipairs(A.routes) do
+    if route.skill == 393 then
+        assert(route.killLoot and #route.killLoot > 0, route.id)
+        assert(sharedCampKeys[route.campKey or route.id], route.id)
+    end
+    if route.kind == "mob" or route.skill == 393 then
+        local spot = assert(A.FarmSpot(route), route.id)
+        assert(spot.map > 0 and #spot.points > 0, route.id)
+        for _, point in ipairs(spot.points) do
+            assert(point.x > 0 and point.x < 1 and point.y > 0 and point.y < 1, route.id)
+        end
+    else
+        assert(not A.FarmSpot(route), route.id)
+    end
+end
+
+local skinRow = row(skin)
+assert(not A.SaveFarmSettings(skinRow, "30", "4", "0"))
+assert(A.FarmSettings(skinRow) == nil)
+near(row(skin).value, 24 * (killLoot + skinLoot))
+assert(A.SaveFarmSettings(skinRow, "0", "4", "12,5"))
+assert(A.FarmSettings(skinRow) == 0)
+near(row(skin).value, 0)
+near(row("wetlands-crocolisk").value, 19.2 * killLoot)
+assert(A.SaveFarmSettings(skinRow, "", "", ""))
+near(row(skin).value, 47 * (killLoot + skinLoot))
+near(row("wetlands-crocolisk").value, 57 * killLoot)
+assert(A.SaveFarmSettings(skinRow, "30", "4", "10"))
+assert(A.SaveFarmSettings(row(spellbinder), "20", "", ""))
+A.ResetFarmSettings()
+near(row(skin).value, 47 * (killLoot + skinLoot))
+near(row("wetlands-crocolisk").value, 57 * killLoot)
+assert(row(spellbinder).value == nil)
+assert(SzlakZlotaCharDB.recipes[171] == recipes)
+
+local combat, visitedMap, visible = false, nil, false
+local pins, navigation, activeStop = {}, {}, nil
+local map = {
+    AddDataProvider = function(self, provider) self.provider = provider; provider.map = self end,
+    IsShown = function() return visible end,
+    GetMapID = function() return visitedMap end,
+    RemoveAllPinsByTemplate = function() pins = {} end,
+    AcquirePin = function(_, template, stop) assert(template == "SzlakZlotaFarmPinTemplate"); pins[#pins + 1] = stop end,
+}
+C_Map = {
+    OpenWorldMap = function(id) visitedMap, visible = id, true end,
+    GetMapInfo = function(id) return {name = "Mapa " .. id} end,
+    GetBestMapForUnit = function() return 1429 end,
+    GetPlayerMapPosition = function() return {GetXY = function() return 0.29, 0.73 end} end,
+}
+WorldMapFrame = map
+InCombatLockdown = function() return combat end
+securecallfunction = function(fn, ...) return fn(...) end
+Mixin = function(target, ...)
+    for i = 1, select("#", ...) do
+        for k, v in pairs(select(i, ...)) do target[k] = v end
+    end
+    return target
+end
+CreateFromMixins = function(...) return Mixin({}, ...) end
+MapCanvasPinMixin = {}
+MapCanvasDataProviderMixin = {GetMap = function(self) return self.map end}
+ShortestPathForever = {API = {
+    NavigateRoute = function(owner, stops)
+        assert(owner == "SzlakZlota")
+        navigation[#navigation + 1] = stops
+        activeStop = 1
+        return true
+    end,
+    CurrentStop = function(owner) assert(owner == "SzlakZlota"); return activeStop end,
+}}
+local wolves = row("elwynn-wolf")
+assert(A.ShowFarmMap(wolves))
+assert(visitedMap == 1429 and #pins == 3 and #navigation == 1)
+near(navigation[1][1].x, 0.29)
+near(navigation[1][2].x, 0.35)
+near(navigation[1][3].x, 0.37)
+activeStop = 2
+C_Map.GetPlayerMapPosition = function() return {GetXY = function() return 0.37, 0.63 end} end
+assert(A.ShowFarmMap(wolves) and #navigation == 1)
+near(pins[1].x, 0.29)
+combat = true
+assert(not A.ShowFarmMap(wolves) and #navigation == 1)
+combat = false
+ShortestPathForever.API.NavigateRoute = function() return false end
+assert(A.ShowFarmMap(row(spellbinder)))
+assert(visitedMap == 1422 and #pins == 1)
+ShortestPathForever = nil
+assert(A.ShowFarmMap(wolves) and #pins == 3)
+visitedMap = 1426
+map.provider:OnMapChanged()
+assert(#pins == 0)
+C_Map.OpenWorldMap = noOp
+assert(not A.ShowFarmMap(wolves) and visitedMap == 1426)
+
+local reagent, merchant, entry = 9000, nil, nil
+UnitName = function() return merchant end
+GetZoneText = function() return "Town" end
+GetSubZoneText = function() return "" end
+GetMerchantNumItems = function() return 1 end
+GetMerchantItemID = function() return reagent end
+C_MerchantFrame = {GetItemInfo = function() return entry end}
+local function visit(name, pack, price)
+    merchant = name
+    entry = {numAvailable = -1, hasExtendedCost = false, stackCount = pack, price = price}
+    fire("MERCHANT_SHOW")
+end
+local function quote() return A.Quote({}, reagent) end
+A.charDB.merchants = {[reagent] = {where = "Old – Town", pack = 1, unit = 10}}
+visit("Expensive", 1, 12)
+near(A.Purchase(quote()), 10)
+visit("Old", 1, 15)
+near(A.Purchase(quote()), 12)
+visit("Three", 3, 8)
+visit("Five", 5, 12)
+local spend, consumed, locations = A.ShoppingLine(quote(), 8, 0, true)
+near(spend, 20)
+near(consumed, 20)
+assert(locations:find("Three", 1, true) and locations:find("Five", 1, true))
+local withAuction = quote()
+withAuction.auction = 3
+near(A.ShoppingLine(withAuction, 7, 1), 15) -- 5 from a vendor and 1 from the AH
+
+local stockSize = 0
+GetMerchantNumItems = function() return stockSize end
+GetMerchantItemID = function(i) if i == 1 then return reagent + 1 end end
+-- An empty window and a partially loaded list cannot invalidate previous stock.
+fire("MERCHANT_SHOW")
+near(A.Purchase(quote()), 12 / 5)
+stockSize = 2
+fire("MERCHANT_UPDATE")
+near(A.Purchase(quote()), 12 / 5)
+assert(A.charDB.merchants[reagent + 1] == nil)
+-- Five now stocks a different item. Three's offer still applies to the original item.
+stockSize = 1
+fire("MERCHANT_UPDATE")
+near(A.Purchase(quote()), 8 / 3)
+near(A.Purchase(A.Quote({}, reagent + 1)), 12 / 5)
+
+local remaining = {}
+C_TradeSkillUI = {
+    GetRecipeCooldown = function(id) if professionOpen then return remaining[id] end end,
+    GetBaseProfessionInfo = noOp, GetAllRecipeIDs = noOp, GetRecipeInfo = noOp, GetRecipeSchematic = noOp,
+}
+professionOpen = true
+remaining[501] = 3600
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast1", 501)
+fire("TRADE_SKILL_ITEM_CRAFTED_RESULT", {itemID = 9501})
+near(recipes[501].cooldownUntil, now + 3600)
+assert(not recipes[502].hasCooldown and not recipes[502].cooldownUntil)
+professionOpen = false
+-- The shared cooldown becomes observable for recipe 502 only after both immediate checks.
+GetTime = function() return 10 end
+C_Spell = {GetSpellCooldown = function(id)
+    if id == 502 then return {startTime = 10, duration = 3600} end
+end}
+flush()
+C_Spell, GetTime = nil, nil
+for _, id in ipairs({501, 502}) do
+    near(recipes[id].cooldownUntil, now + 3600)
+    assert(row("craft-" .. id).value == nil)
+end
+assert(row("craft-504").value == 500)
+fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast2", 503)
+assert(not recipes[503].cooldownNeedsCheck)
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast3", 503)
+flush()
+assert(recipes[503].cooldownNeedsCheck and row("craft-503").value == nil)
+now = now + 3601
+near(row("craft-501").value, 100)
+
+local npcs = {
+    [1400] = {low = 23, high = 24},
+    [4494] = {low = 54, high = 55},
+    [7132] = {low = 53, high = 54},
+    [101000] = {low = 24, high = 24},
+    [101001] = {low = 22, high = 22},
+    [101002] = {low = 25, high = 25},
+    [101003] = {low = 15, high = 15},
+    [101004] = {low = 20, high = 20, side = "H"},
+    [101005] = {low = 20, high = 20},
+    [101006] = {low = 20, high = 20},
+}
+local zoneDB = {private = {areaIdToUiMapId = {[11] = 1437, [12] = 1429, [99] = 9900}}}
+LibQuestieDB = {
+    Npc = {
+        GetAllIds = function() return {1400, 4494, 7132, 101000, 101001, 101002, 101003, 101004, 101005, 101006} end,
+        minLevel = function(id) return npcs[id].low end,
+        maxLevel = function(id) return npcs[id].high end,
+        friendlyToFaction = function(id) return npcs[id].side end,
+        spawns = function(id)
+            if id == 1400 then return {[11] = {{38, 31}, {39, 31}, {19, 59}, {19, 58}, {18, 57}}} end
+            return {[id == 101006 and 99 or 12] = {{41, 52}, {43, 55}}}
+        end,
+        name = function(id) return "NPC " .. id end,
+        rank = function() return 0 end,
+    },
+    Support = {Get = function(name)
+        if name == "ZoneDB" then return zoneDB end
+        if name == "QuestieClassicItemDrops" then return {wowheadData = {[9003] = {[101001] = 25}}} end
+    end},
+}
+Enum = {UIMapType = {Zone = 3}}
+C_Map.GetMapInfo = function(map)
+    if map == 1429 then return {name = "Elwynn Forest", mapType = 3} end
+    if map == 1437 then return {name = "Wetlands", mapType = 3} end
+end
+A.mobLootUpdated = "2026-11-25T19:41:00Z"
+A.mobLoot = {[101000] = {source = "Test observations", outputs = {
+    {id = 9001, chance = 0.5, qty = 2, sample = 40}, {id = 9002, chance = 0.2, qty = 1},
+    {id = 9004, chance = 0.8, qty = 1, perLootWindow = true, source = "Test conditionnel"},
+    {id = 9005, chance = 0.05, qty = 1, perLootWindow = true, source = "Test conditionnel"},
+}}, [101005] = {outputs = {
+    {id = 9005, chance = 0.05, qty = 1, perLootWindow = true, source = "Test conditionnel"},
+}}}
+A.mobClassicLoot = {[1400] = "9003/50/1", [4494] = "9003/20/1", [7132] = "9003/10/1",
+    [101000] = "9001/90/1 9004/10/1", [101006] = "9004/90/1"}
+A.mobClassicLootSource = "Test Classic"
+profile.level, profile.faction = 20, "Horde"
+local function mobRows()
+    local _, ranked = A.Rank()
+    local mobs = {}
+    for _, entry in ipairs(ranked) do if entry.kind == "mob" then mobs[entry.id] = entry end end
+    return mobs
+end
+local mobs = mobRows()
+local foreign = assert(mobs["mob-101000-12"])
+assert(foreign.subtitle:find("teren drugiej frakcji", 1, true))
+assert(A.FarmSpot(foreign).map == 1429)
+near(foreign.value, 14 * 130)
+local details = table.concat(foreign.loadDetails(), "\n")
+assert(details:find("40 okien łupu", 1, true))
+assert(details:find("Test observations", 1, true))
+assert(details:find("Test Classic", 1, true))
+assert(details:find("80.00% w otwartych oknach łupu", 1, true))
+assert(details:find("item 9004 — szansa 10.00%", 1, true))
+assert(details:find("Brak przelicznika na jedno zabicie", 1, true))
+assert(mobs["mob-101001-12"].value > 0)
+assert(mobs["mob-101005-12"].value == nil)
+assert(mobs["mob-101005-12"].label == "Brak szansy na jedno zabicie")
+local conditionalDetails = table.concat(mobs["mob-101005-12"].loadDetails(), "\n")
+assert(not conditionalDetails:find("szt./h", 1, true))
+assert(not conditionalDetails:find("niezależnych próbach", 1, true))
+assert(not mobs["mob-101002-12"] and not mobs["mob-101003-12"] and not mobs["mob-101004-12"])
+assert(not mobs["mob-101006-99"])
+assert(not mobs["elwynn-bandit"])
+missing[9002] = true
+foreign = mobRows()["mob-101000-12"]
+assert(foreign.partial)
+near(foreign.value, 14 * 110)
+missing[9002] = nil
+slash("bufor 2")
+mobs = mobRows()
+assert(A.charDB.mobBuffer == 2 and not mobs["mob-101000-12"] and mobs["mob-101001-12"])
+profile.level = 23
+mobs = mobRows()
+assert(mobs["mob-101000-12"] and mobs["mob-101002-12"])
+profile.level = 24
+local dynamicCrocolisk = row("mob-1400-11")
+assert(dynamicCrocolisk.campKey == row(skin).campKey)
+assert(A.FarmSpot(dynamicCrocolisk).points == A.FarmSpot(row(skin)).points)
+A.selectedFarm = dynamicCrocolisk
+slash("oboz 4 10")
+near(row("mob-1400-11").value, 24 * 50)
+near(row(skin).value, 24 * (killLoot + skinLoot))
+assert(not mobRows()["wetlands-crocolisk"])
+A.selectedFarm = row(skin)
+slash("oboz 2 10")
+near(row("mob-1400-11").value, 12 * 50)
+slash("oboz auto")
+near(row("mob-1400-11").value, 32 * 50)
+profile.level = 8
+A.charDB.pace = {["elwynn-bandit"] = 30}
+local legacy = assert(mobRows()["elwynn-bandit"])
+assert(legacy.subtitle:find("własny pomiar", 1, true))
+near(legacy.value, 30 * 0.318 * 1.5 * 100)
+
+profile.level = 55
+mobs = mobRows()
+local dynamicSpellbinder, dynamicHorror = mobs["mob-4494-12"], mobs["mob-7132-12"]
+assert(dynamicSpellbinder.label == "Zmierz dostępność mobów" and dynamicSpellbinder.value == nil)
+assert(dynamicHorror.label == "Zmierz dostępność mobów" and dynamicHorror.value == nil)
+A.selectedFarm = dynamicSpellbinder
+slash("oboz 4 10")
+near(mobRows()["mob-4494-12"].value, 24 * 0.2 * 100)
+A.selectedFarm = dynamicHorror
+slash("tempo 20")
+near(mobRows()["mob-7132-12"].value, 20 * 0.1 * 100)
+
+local frames = {}
+local function frame()
+    local control = {shown = true, scripts = {}, height = 620}
+    function control:SetSize(_, height) self.height = height end
+    function control:GetHeight() return self.height end
+    function control:GetWidth() return 900 end
+    function control:GetStringHeight() return 20 end
+    function control:SetText(value) self.label = value end
+    function control:SetScript(event, handler) self.scripts[event] = handler end
+    function control:Show()
+        self.shown = true
+        if self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+    function control:Hide() self.shown = false end
+    function control:IsShown() return self.shown end
+    control.CreateFontString, control.CreateTexture = frame, frame
+    frames[#frames + 1] = control
+    return setmetatable(control, {__index = function() return noOp end})
+end
+CreateFrame, UIParent, UISpecialFrames, StaticPopupDialogs = frame, frame(), {}, {}
+unpack, tinsert = unpack or table.unpack, table.insert
+assert(loadfile("Window.lua"))("SzlakZlota", A)
+local ranked = {}
+for i = 1, 61 do ranked[i] = {id = tostring(i), kind = "mob"} end
+A.Rank = function() return profile, ranked, "" end
+A.ToggleWindow()
+assert(A.selectedFarm.id == "1")
+table.insert(ranked, table.remove(ranked, 1))
+A.Render()
+assert(A.selectedFarm.id == "1")
+for _, control in ipairs(frames) do
+    if control.label == "<" then control.scripts.OnClick(control) end
+end
+assert(A.selectedFarm.id == "32")
+print("Passed farm settings, maps, dynamic mob ranking, loot pricing, pagination, merchant packs and crafting cooldown regressions.")

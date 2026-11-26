@@ -1,0 +1,118 @@
+SZLAK ZŁOTA • WoW Forever
+
+Pierwsze uruchomienie
+
+1. Uruchom WoW Forever i na ekranie wyboru postaci sprawdź, czy w AddOns
+   są włączone Szlak Złota, QuestieDB dla Forever oraz Auctionator. Jeżeli instalujesz z ZIP-a,
+   wypakuj folder SzlakZlota do _forever_\Interface\AddOns i uruchom grę.
+2. Na postaci otwórz kolejno własne okna profesji wytwórczych. Poczekaj
+   chwilę przy każdym, aby wczytały się receptury i dane przedmiotów.
+   Dodatek zapamiętuje poznane receptury osobno dla każdej postaci.
+3. U aukcjonera otwórz Auctionator i kliknij Full Scan. Przy następnych
+   uruchomieniach dodatek korzysta z ostatnich notowań. Odwiedź również
+   kupca z materiałami do swojej profesji, np. sprzedawcę nici dla krawca.
+   Dodatek zapamięta oferty odwiedzonych kupców. Dla brakującej ilości
+   dobierze najtańszą kombinację pełnych paczek i sztuk z AH.
+4. Wpisz /szlak albo kliknij monetę przy minimapie. Możesz przeciągnąć
+   monetę w inne miejsce. Kliknij pozycję po lewej i przewiń szczegóły
+   po prawej. Escape zamyka okno.
+
+Jak wybrać metodę
+
+• Potwory przeszukują bazę NPC QuestieDB dla WoW Forever. Zakres wynosi
+  od czterech poziomów poniżej poziomu postaci do dwóch, trzech lub
+  czterech powyżej. Zmień górny limit przyciskiem „Poz.” albo komendą
+  /szlak bufor 2. Wyższy poziom obniża szacowane tempo walki.
+  Teren drugiej frakcji wyświetla ostrzeżenie, a trasa pozostaje w rankingu.
+  Przy wyłączonym QuestieDB widoczne są trasy zapisane w dodatku.
+• Wynik potwora pokazuje obszar, łupy według wkładu w wynik, szansę,
+  liczbę sztuk, cenę na AH i odkup u kupca. Dane z Forever mają
+  pierwszeństwo w wycenie, gdy podają szansę na jedno zabicie. Dane
+  Everloot o otwartych oknach łupu są pokazywane osobno. Wartości z Classic
+  są opisane jako przybliżenia. Porównaj wartość łupów z pomiarów z całym
+  szacunkiem, zwłaszcza gdy wysoki wynik opiera się na rzadkim przedmiocie.
+  Braki w cenach są oznaczone jako wycena częściowa. Wpis bez danych
+  o łupie pozostaje na liście bez wyniku godzinowego.
+• Zbieranie uwzględnia poziom postaci i efektywną rangę profesji.
+• Wybierz trasę potworów lub skórowania i kliknij „Pokaż na mapie”.
+  Złote znaczniki wskazują orientacyjne punkty farmy. Jeśli masz włączony
+  Shortest Path Forever, zaplanuje on dojazd z aktualnej pozycji i poprowadzi
+  między punktami. W strefie farmy lista zaczyna się od najbliższego punktu.
+  Ponowne otwarcie mapy zachowuje postęp aktywnego prowadzenia.
+• „Ustawienia trasy” pozwalają wpisać własne tempo, a dla potworów
+  i skórowania także liczbę dostępnych celów i czas pełnego obiegu.
+  Zapisanie pustych pól włącza tryb auto dla wybranej trasy.
+  „Auto dla wszystkich” przywraca tryb auto dla wszystkich tras tej
+  postaci. Przed usunięciem pomiarów dodatek poprosi o potwierdzenie.
+• Wartość za 60 minut wynika z tempa, szansy na łup, liczby sztuk przy
+  udanym trafieniu i przewidywanej ceny sprzedaży. Przy rzadkich łupach
+  panel pokazuje również szansę na godzinę bez danego przedmiotu.
+  Źródło pod każdą trasą wskazuje pomiar z Forever albo przybliżenie.
+  Rachunek dotyczy wymienionych przedmiotów. Dojazd i naprawy ponosisz
+  osobno. Nominalne tempo możesz zastąpić wynikiem własnej próby.
+• Na trasach skórowania jedna próba obejmuje zabicie zwierzęcia,
+  ograbienie go i oskórowanie. Panel pokazuje obie grupy łupów,
+  a wynik sumuje ich wartość przy wspólnym tempie.
+• Przy nielicznych lub obleganych celach, np. Scarlet Spellbinder,
+  zobaczysz wycenę jednego zabicia i prośbę „Zmierz dostępność mobów”.
+  Policz, ile celów przypada Tobie przez kilka pełnych obiegów, razem
+  z dobieganiem i czekaniem. Jeśli średnio masz 4 cele co 10 minut,
+  wpisz /szlak oboz 4 10. Ograniczy to wycenę do 24 celów na godzinę.
+  Przy wolniejszej walce ranking użyje niższego tempa. Wynik własnej
+  próby zapisany przez /szlak tempo ma pierwszeństwo. Obserwację warto
+  powtórzyć po zmianie warstwy lub gdy pojawią się inni gracze.
+• Przycisk „Sprzedaż: rynek” porównuje odkup przez kupca z aukcją.
+  Kliknij go, aby ustawić „Sprzedaż: kupiec” i sprawdzić zarobek
+  z samego odkupu. Oba tryby mogą wyceniać zakup materiałów na AH.
+• W trybie rynkowym domyślnie 70% sztuk przeznaczonych na AH znajduje
+  kupca, prowizja wynosi 5%, a pozostałe sztuki trafiają do NPC.
+  Udział sprzedaży to Twoje założenie. Każde notowanie ma podany wiek.
+  Do obliczeń wchodzą ceny z ostatnich siedmiu dni i z dzisiaj.
+  Pieniądze za aukcję mogą wpłynąć po zakończeniu farmienia.
+  Utracone depozyty i wielokrotne wystawianie obniżają faktyczny wynik.
+• Rzemiosło pokazuje znane receptury na przedmioty, których podstawowe
+  składniki i uzysk da się określić. Zobaczysz osobno wpływ ze sprzedaży,
+  koszt materiałów, marżę na wykonanie i gotówkę potrzebną na zakupy.
+  Składniki z toreb są wycenione po koszcie odkupienia. Na AH kalkulacja
+  zakłada dostępność potrzebnej ilości po cenie notowania. Sprawdź stosy
+  przed zakupem. Zaklinanie bez zbywalnego produktu jest usługą i wymaga
+  osobnej wyceny z klientem.
+• Wspólna lista zestawia godzinę na trasie z jedną partią craftu.
+  Domyślnie partia ma do pięciu wykonań. Wielkość portfela, zawartość
+  toreb oraz odnowienie receptury mogą ją zmniejszyć. Przy zmiennym
+  uzysku dodatek liczy minimalną liczbę sztuk.
+  Gdy zobaczysz „Sprawdź odnowienie”, otwórz ponownie profesję.
+  Ranking wznowi wycenę po potwierdzeniu dostępności receptury.
+
+Przydatne komendy
+
+/szlak              Otwiera lub zamyka ranking.
+/szlak bufor 3     Ustawia górny limit poziomu moba na poziom postaci +3.
+/szlak tempo 40     Ustawia 40 zabitych mobów lub udanych zbiorów na
+                    godzinę dla zaznaczonej trasy. Przykładowo 10 mobów
+                    w 15 minut to tempo 40. Przy rudach licz wydobycia,
+                    a przy skórowaniu oskórowane zwierzęta.
+/szlak tempo 0      Zapisuje próbę bez żadnego zabicia lub zbioru.
+/szlak tempo auto   Usuwa własne tempo. Ponownie stosuje limit obozu,
+                    jeśli został zapisany.
+/szlak oboz 4 10    Ustawia dostępność zaznaczonego celu na 4 moby
+                    co 10 minut. Liczba minut może być ułamkowa.
+/szlak oboz auto    Usuwa obserwację obozu. Na trasach oznaczonych
+                    „Zmierz dostępność mobów” nadal możesz użyć /szlak tempo.
+/szlak partia 3     Ogranicza plan do trzech wykonań receptury (1–50).
+/szlak zbyt 50      Zakłada sprzedaż połowy towaru po cenie AH (0–100%).
+/szlak pomoc        Wyświetla skrót poleceń na czacie.
+
+Gdy widzisz „Brak ceny materiału”, kliknij pozycję i sprawdź nazwę
+składnika. Wykonaj skan AH lub otwórz okno kupca sprzedającego ten
+składnik za złoto w nieograniczonej ilości. Gdy lista rzemiosła jest
+pusta, otwórz własne okno profesji. Przycisk „Odśwież” przelicza listę.
+
+Odświeżanie źródeł w repozytorium
+
+node tools/sync-mob-loot.cjs pobiera publiczne pomiary łupów z Everloot
+oraz Efficient Games przez Drop Tables i zapisuje MobLoot.lua.
+node tools/sync-classic-loot.cjs odtwarza dane referencyjne Classic.
+Skrypty zapisują dane w repozytorium. Po aktualizacji plików w katalogu
+dodatku WoW odczyta nowe dane przy następnym logowaniu lub /reload.
+W grze zmiana poziomu, buforu lub cen przelicza ranking z wczytanych danych.
