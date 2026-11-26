@@ -1,7 +1,8 @@
 const { randomUUID } = require('node:crypto');
-const { readFile, rename, rm, writeFile } = require('node:fs/promises');
+const { lstat, readFile, rename, rm, writeFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
+const { parseArgs } = require('node:util');
 
 const endpoint = new URL('https://everloot.app/api/rollups/drops');
 const efficientEndpoint = new URL('https://raw.githubusercontent.com/valcheffnet/DropTables/main/data/imports/eglink.json');
@@ -11,6 +12,7 @@ const efficientCredit = 'Data from Efficient Games (https://efficient.games), CC
 const dropTablesCredit = 'Drop Tables contributors, https://github.com/valcheffnet/DropTables, CC BY-SA 4.0.';
 const licence = 'https://creativecommons.org/licenses/by-sa/4.0/';
 const minimumSample = 20;
+const refreshInterval = 60 * 60 * 1000;
 const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 
@@ -228,13 +230,48 @@ async function syncLoot({target = outputFile, ...options} = {}) {
     return result;
 }
 
+async function installedLootPath(addonDir) {
+    const manifestPath = resolve(addonDir, 'SzlakZlota.toc');
+    const target = resolve(addonDir, 'MobLoot.lua');
+    const manifest = await readFile(manifestPath, 'utf8');
+    if (!manifest.split(/\r?\n/).some(line => line.trim().toLowerCase() === 'mobloot.lua')) {
+        throw new Error(`${manifestPath} nie ładuje pliku MobLoot.lua.`);
+    }
+    if (!(await lstat(target)).isFile()) {
+        throw new Error(`${target} musi być zwykłym plikiem.`);
+    }
+    return target;
+}
+
+async function syncCommand(args) {
+    const {values} = parseArgs({
+        args,
+        options: {watch: {type: 'boolean'}, 'addon-dir': {type: 'string'}},
+    });
+    const addonDir = values['addon-dir'];
+    if (addonDir === '') throw new Error('Podaj ścieżkę po --addon-dir.');
+    const target = addonDir === undefined ? outputFile : await installedLootPath(addonDir);
+    const apiKey = process.env.EVERLOOT_API_KEY;
+
+    while (true) {
+        try {
+            const {everloot, efficient, lootByNpc} = await syncLoot({target, apiKey});
+            console.log(`Everloot ${everloot.dataAsOf} · EG Link ${efficient.importedAt} · obserwacje ${lootByNpc.size} NPC w ${target}`);
+        } catch (error) {
+            if (!values.watch) throw error;
+            console.error(`Synchronizacja nie udała się. Kolejna próba za godzinę. ${error.message}`);
+        }
+        if (!values.watch) return;
+        await delay(refreshInterval);
+        if (addonDir !== undefined) await installedLootPath(addonDir);
+    }
+}
+
 if (require.main === module) {
-    syncLoot({apiKey: process.env.EVERLOOT_API_KEY}).then(({everloot, efficient, lootByNpc}) => {
-        console.log(`Everloot ${everloot.dataAsOf} · EG Link ${efficient.importedAt} · obserwacje ${lootByNpc.size} NPC w ${outputFile}`);
-    }).catch(error => {
-        console.error(`Synchronizacja nie udała się. Poprzednia kopia pozostaje dostępna. ${error.message}`);
+    syncCommand(process.argv.slice(2)).catch(error => {
+        console.error(`Synchronizacja nie udała się. ${error.message}`);
         process.exitCode = 1;
     });
 }
 
-module.exports = { fetchLoot, syncLoot };
+module.exports = { fetchLoot, syncLoot, installedLootPath };

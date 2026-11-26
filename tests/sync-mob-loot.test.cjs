@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
-const { mkdtemp, readFile, rm, rmdir, writeFile } = require('node:fs/promises');
+const { spawnSync } = require('node:child_process');
+const { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const test = require('node:test');
-const { fetchLoot, syncLoot } = require('../tools/sync-mob-loot.cjs');
+const { fetchLoot, syncLoot, installedLootPath } = require('../tools/sync-mob-loot.cjs');
 
 const dataAsOf = '2026-11-25T19:41:00.732Z';
 const next = 'https://everloot.app/api/rollups/drops?limit=2&offset=2';
@@ -61,6 +62,41 @@ test('honors a short rate limit and refuses redirects outside the endpoint', asy
         wait: async duration => assert.equal(duration, 3000),
     }), /nieoczekiwany adres/);
     assert.equal(requests, 2);
+});
+
+test('requires an explicit addon path and an installed loot module before accessing feeds', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'szlak-addon-test-'));
+    const manifest = join(directory, 'SzlakZlota.toc');
+    const target = join(directory, 'MobLoot.lua');
+    const script = require.resolve('../tools/sync-mob-loot.cjs');
+    try {
+        const missingArgument = spawnSync(process.execPath, [script, '--addon-dir'], {encoding: 'utf8'});
+        assert.equal(missingArgument.status, 1);
+        assert.match(missingArgument.stderr, /--addon-dir/);
+
+        await writeFile(manifest, '## Notes: MobLoot.lua\r\nRoutes.lua\r\n');
+        const incompatible = spawnSync(process.execPath, [
+            script, '--watch', '--addon-dir', directory,
+        ], {encoding: 'utf8', timeout: 5000});
+        assert.equal(incompatible.status, 1);
+        assert.match(incompatible.stderr, /nie ładuje pliku MobLoot\.lua/);
+
+        await writeFile(manifest, '## Interface: 16001\r\nMobLoot.lua\r\n');
+        await assert.rejects(installedLootPath(directory), {code: 'ENOENT'});
+        await mkdir(target);
+        try {
+            await assert.rejects(installedLootPath(directory), /musi być zwykłym plikiem/);
+        } finally {
+            await rmdir(target);
+        }
+        await writeFile(target, '-- installed snapshot\n');
+        assert.equal(await installedLootPath(directory), target);
+        assert.equal(await readFile(target, 'utf8'), '-- installed snapshot\n');
+    } finally {
+        await rm(target, {force: true});
+        await rm(manifest, {force: true});
+        await rmdir(directory);
+    }
 });
 
 test('a failed refresh preserves the existing file and a complete refresh updates it', async () => {

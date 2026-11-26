@@ -108,11 +108,22 @@ składnika. Wykonaj skan AH lub otwórz okno kupca sprzedającego ten
 składnik za złoto w nieograniczonej ilości. Gdy lista rzemiosła jest
 pusta, otwórz własne okno profesji. Przycisk „Odśwież” przelicza listę.
 
-Odświeżanie źródeł w repozytorium
+Odświeżanie danych o łupach
 
 node tools/sync-mob-loot.cjs pobiera publiczne pomiary łupów z Everloot
 oraz Efficient Games przez Drop Tables i zapisuje MobLoot.lua.
 node tools/sync-classic-loot.cjs odtwarza dane referencyjne Classic.
-Skrypty zapisują dane w repozytorium. Po aktualizacji plików w katalogu
-dodatku WoW odczyta nowe dane przy następnym logowaniu lub /reload.
-W grze zmiana poziomu, buforu lub cen przelicza ranking z wczytanych danych.
+Domyślnie skrypty zapisują dane w repozytorium.
+
+Odświeżanie prosto do gry wymaga zainstalowanego dodatku w wersji 1.2.0
+lub nowszej z plikiem MobLoot.lua. Z katalogu repozytorium w PowerShell
+uruchom polecenie z rzeczywistą ścieżką do swojej instalacji dodatku:
+
+node tools/sync-mob-loot.cjs --watch --addon-dir "C:\Games\World of Warcraft\_forever_\Interface\AddOns\SzlakZlota"
+
+Synchronizator pobiera dane od razu i ponawia próbę co godzinę, gdy jest
+uruchomiony. Zatrzymasz go przez Ctrl+C. Pominięcie --watch daje pojedyncze
+odświeżenie. Dla jednego katalogu uruchamiaj jeden synchronizator na raz.
+Błąd pobierania pozostawia poprzedni plik. Po udanej aktualizacji wpisz
+/reload lub zaloguj się ponownie, żeby ranking odczytał nowe pomiary.
+Przycisk „Odśwież” przelicza ranking z danych już wczytanych w grze.
