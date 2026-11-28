@@ -1,6 +1,14 @@
 # Project status and verification
 
-## Gold Trail 1.3.0
+## Gold Trail 1.4.0
+
+The repository release checked on November 27, 2026 separates a practical one-hour recommendation score from mean loot value. The Forever snapshot contains 1,743 NPCs with loot or spatial records, including 1,060 with per-kill item observations. Of 4,496 solo NPC–item rates, 587 meet the sample and source-agreement requirements before prices and pace. There are 542 additional opened-window rows. The Classic 1.12 reference contains 285,170 NPC–item pairs and 6,457 outdoor population records.
+
+The four elemental routes reported by the player require a measured loop. The current Forever snapshot has spatial evidence for Whirlwind Stormwalker and Whirlwind Ripper. Swirling Vortex has one recorded kill and zero opened corpses. Whirlwind Shredder has no qualifying Forever record in this import. None supplies a sustained kill rate. The checked-in verification exercises all four route IDs with the packaged data. [Pinned Forever inputs](https://github.com/valcheffnet/DropTables/tree/ff0b214a4b1ce19e5f73f771ee4ee7deee68d292/data)
+
+The November 28 regression run passed four Lua suites in Fengari and eleven Node.js tests on Windows. Coverage includes shared hunting and skinning loot, camp supply outside the hunting level range, rejecting an incompatible installed loot schema and restarting a synchronizer after forced termination. A separate offline level-35 Horde probe using positions from the installed QuestieDB 1.1.4 and simulated prices evaluated 696 mob routes on classic-world zone maps. All four reported species withheld the hourly result. Live AH prices, current layer populations and in-client display remain unverified. This release was prepared in the repository.
+
+## Gold Trail 1.3.0 history
 
 The addon is named Gold Trail, with a `GoldTrail` folder, `GoldTrail.toc` manifest, and `GoldTrailCharDB` per-character SavedVariables. The ranking, diagnostics, commands, source comments, and documentation are in English. See the [player instructions](../Instructions.txt) for the upgrade procedure and the `/goldtrail` commands.
 
@@ -11,7 +19,7 @@ The addon is named Gold Trail, with a `GoldTrail` folder, `GoldTrail.toc` manife
 
 On November 26, 2026, both Lua regression suites passed in Fengari and all seven Node.js tests passed. The earlier 1.3.0 installation matched all 14 files before the move to `src`. It preserved the existing character's save and backup under their new filenames, with translated cached requirement labels.
 
-The installed copy still reports version 1.3.0 and loads its 12 source files from the addon root. All 12 match the corresponding repository files under `src` by SHA-256. The installed `GoldTrail.toc` and `Instructions.txt` differ from their repository versions. In-client behavior remains unverified.
+At the November 26 comparison, the installed copy reported version 1.3.0 and loaded 12 source files from the addon root. All 12 matched the corresponding repository files under `src` by SHA-256 at that time. The installed `GoldTrail.toc` and `Instructions.txt` differed from their repository versions.
 
 ## Updating the copy in WoW Forever
 
@@ -32,6 +40,8 @@ Version **1.2.0** added QuestieDB routes, a configurable upper mob level limit, 
 ```sh
 lua tests/regressions.lua
 lua tests/profession-cache.lua
+lua tests/recommendations.lua
+lua tests/mob-research.lua
 node --test tests/*.test.cjs
 ```
 

@@ -43,14 +43,24 @@ Choosing a method
   enemy levels lower the estimated kill rate.
   Routes in opposing faction territory remain ranked and carry a warning.
   The addon shows built-in routes if QuestieDB is disabled.
-• Mob details show the area, loot ordered by contribution to the estimate,
-  drop chance, quantity, auction price, and vendor sell price. Forever
-  observations take precedence when they report a drop chance per kill.
-  Everloot observations based on opened loot windows appear separately.
-  Classic values are labeled as estimates. Compare the contribution from
-  observed drops with the total, especially when a rare drop drives the
-  result. Missing prices produce a partial estimate. Entries with no loot
-  data stay on the list without an hourly estimate.
+• The Mobs tab shows a recommendation score and an hourly average.
+  The score favors repeatable earnings. In a sample of at least 20 opened
+  corpses, an item must have dropped at least three times. At a conservative
+  drop rate, it must also have at least a 50% chance to drop twice in an
+  hour at the listed pace. A single expensive drop can raise the average
+  while adding nothing to the score. Positive scores backed by Forever
+  drops rank ahead of provisional scores based on reference data.
+• Open a spot to see its pace, estimated value per kill, direct coins,
+  item prices and how much each drop contributes. The calculation uses
+  one sale value per item. Everloot counts opened windows and can flag
+  a disputed rate. Classic rates fill gaps and are identified in details.
+  Unknown prices, unobserved coin and incomplete loot tables leave some
+  earnings unpriced.
+• QuestieDB positions and Forever sightings help locate a compact camp.
+  For an automatic pace, Gold Trail checks the local positions against
+  outdoor Classic 1.12 spawn and respawn records. Layer population and
+  competition can change the result. Rare mobs, constrained spawns and
+  routes known only from sightings or hand-drawn stops require a timed loop.
 • Gathering takes your character level and effective profession skill
   into account.
 • Select a mob or skinning route and click “Show on Map.” Gold markers
@@ -70,8 +80,9 @@ Choosing a method
   listed items. Travel and repairs are separate costs. You can replace
   the default rate with your own measured rate.
 • For skinning routes, one attempt covers killing, looting, and skinning
-  the animal. The details show both groups of drops and sum their values
-  at the same rate.
+  the animal. The estimate combines the hunting value for that species
+  (including measured coin) with the value of its skinning drops. Known
+  camps can still supply a pace after you outlevel the Mobs tab's range.
 • For scarce or contested mobs such as Scarlet Spellbinder, the details
   show the value of a kill and ask you to “Measure mob availability.”
   Count the targets you can claim over several full loops, including
@@ -80,6 +91,11 @@ Choosing a method
   The ranking uses a lower rate if kills take longer. A measured rate
   entered with /goldtrail rate takes precedence. Measure again if you
   change layers or other players arrive.
+  The same rule applies to Whirlwind Stormwalker, Shredder and Ripper in
+  Desolace and Swirling Vortex in Thousand Needles. For example, one of
+  the selected species every ten minutes gives a cap of six kills per hour.
+  Gather observations across several passes including empty ones. Gold Trail
+  associates the measurement with that camp when the catalog is refreshed.
 • “Sales: Market” compares vendor and auction proceeds. Click it to
   switch to “Sales: Vendor” and see what you can earn by selling to
   vendors. Both modes can price material purchases using auction quotes.
@@ -133,15 +149,19 @@ Click “Refresh” to recalculate the ranking.
 
 Refreshing loot data
 
-Run node tools/sync-mob-loot.cjs to download public Forever loot
-observations from Everloot and Efficient Games via Drop Tables and
-write src/MobLoot.lua. Run node tools/sync-classic-loot.cjs to regenerate
-src/MobClassicLoot.lua. Both commands write to the repository by default.
+Run node tools/sync-mob-loot.cjs to check the public Forever observations
+and regenerate src/MobLoot.lua. It reads all Everloot pages and a single
+revision of the Drop Tables solo counts, sighting maps, quest-item list and
+loot hotfix cutoffs. The command reports coverage, small samples and
+disagreements. Run node tools/sync-classic-loot.cjs to refresh the Classic
+loot and outdoor population references from VMaNGOS (Node.js 22.13+ on
+Windows). Both commands write to the repository by default.
 
-To refresh the installed copy directly, use Gold Trail 1.3.0 or newer
-and keep the MobLoot.lua file listed in GoldTrail.toc in place. Run the
-following command from the repository root in PowerShell, adjusting the
-installation path as needed.
+The ranking and population checks require the complete Gold Trail 1.4.0
+addon. The synchronizer checks the installed manifest for a compatible
+loot format before downloading. To refresh the installed observations, run
+the following command from the repository root in PowerShell, adjusting
+the installation path as needed.
 
 node tools/sync-mob-loot.cjs --watch --addon-dir "C:\Games\World of Warcraft\_forever_\Interface\AddOns\GoldTrail"
 
