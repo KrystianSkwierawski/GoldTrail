@@ -139,7 +139,11 @@ local function updateDetails(row, summary)
     if row then
         paragraphs[#paragraphs + 1] = "|cffffd36a" .. (row.name or "") .. "|r"
         if row.subtitle and row.subtitle ~= "" then paragraphs[#paragraphs + 1] = row.subtitle end
-        if row.value ~= nil then
+        if row.score ~= nil then
+            local label = row.provisional and "Provisional score" or "Recommendation score"
+            local average = (row.partial and "Priced average" or "Average") .. ": " .. A.Money(row.value)
+            paragraphs[#paragraphs + 1] = label .. ": " .. A.Money(row.score) .. "  ·  " .. average .. " / 60 min"
+        elseif row.value ~= nil and row.kind ~= "mob" then
             paragraphs[#paragraphs + 1] = "Estimated value: " .. A.Money(row.value) .. (row.kind == "craft" and " / batch" or " / 60 min")
         elseif row.label then
             paragraphs[#paragraphs + 1] = row.label
@@ -154,6 +158,15 @@ local function updateDetails(row, summary)
     if summary and summary ~= "" then paragraphs[#paragraphs + 1] = summary end
     detailText:SetText(table.concat(paragraphs, "\n\n"))
     detailChild:SetHeight(math.max(1, detailText:GetStringHeight() + 20))
+end
+
+local function rowValueText(row)
+    if row.value == nil then return row.label or "No estimate" end
+    local estimate = (row.partial and "from " or "") .. A.Money(row.value)
+    if row.score ~= nil then
+        return (row.provisional and "Provisional " or "Score ") .. A.Money(row.score) .. " · Avg " .. estimate .. " / h"
+    end
+    return estimate .. (row.kind == "craft" and " / batch" or " / 60 min")
 end
 
 local function makeRow(index)
@@ -355,7 +368,7 @@ draw = function()
         rowButtons[i] = b
         b.data = row
         b.name:SetText(position .. ". " .. (row.name or ""))
-        b.value:SetText(row.value ~= nil and ((row.partial and "from " or "") .. A.Money(row.value) .. (row.kind == "craft" and " / batch" or " / 60 min")) or (row.label or "No estimate"))
+        b.value:SetText(rowValueText(row))
         b.subtitle:SetText(row.subtitle or "")
         if row.id == selectedID then b.bg:SetColorTexture(0.38, 0.29, 0.12, 0.85)
         elseif i % 2 == 0 then b.bg:SetColorTexture(1, 1, 1, 0.035)

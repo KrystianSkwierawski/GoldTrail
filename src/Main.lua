@@ -16,14 +16,25 @@ end
 A.Message = message
 
 function A.FarmSettings(row)
-    local pace = A.charDB.pace and A.charDB.pace[row.id]
-    local camp = row.campKey and A.charDB.camps and A.charDB.camps[row.campKey]
+    local rates, camps = A.charDB.pace, A.charDB.camps
+    if row.sameLegacySite and row.paceKey then
+        if rates and rates[row.id] ~= nil then
+            if rates[row.paceKey] == nil then rates[row.paceKey] = rates[row.id] end
+            rates[row.id] = nil
+        end
+        if camps and camps[row.id] then
+            camps[row.campKey] = camps[row.campKey] or camps[row.id]
+            camps[row.id] = nil
+        end
+    end
+    local pace = rates and rates[row.paceKey or row.id]
+    local camp = row.campKey and camps and camps[row.campKey]
     return pace, camp
 end
 
 local function setPace(row, pace)
     A.charDB.pace = A.charDB.pace or {}
-    A.charDB.pace[row.id] = pace
+    A.charDB.pace[row.paceKey or row.id] = pace
 end
 
 local function setCamp(row, camp)

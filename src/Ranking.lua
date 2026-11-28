@@ -1,6 +1,7 @@
 local _, A = ...
 local fmt, floor = string.format, math.floor
-local unpack = unpack or table.unpack
+local min, max = math.min, math.max
+local wilsonZ = 1.96
 
 function A.ProfileText(profile)
     local names = {}
@@ -36,7 +37,7 @@ local function routePace(route, profile, row, details)
     local unit = route.killLoot and "beasts killed and skinned" or (campKey and "kills" or "successful gathers")
     if personal ~= nil then
         details[#details + 1] = fmt("Your measured rate: %s %s per hour, including travel and waiting. Use /goldtrail rate auto to restore the estimate.", paceText(personal), unit)
-        return personal
+        return personal, "measured"
     end
     if route.measureCamp and not cap then
         details[#details + 1] = "Measure a full loop, including time spent waiting for respawns. For 4 available targets every 10 minutes, enter /goldtrail camp 4 10. To enter your actual kills per hour, use /goldtrail rate."
@@ -49,81 +50,243 @@ local function routePace(route, profile, row, details)
     elseif diff == 2 and combat then factor = 0.70 elseif diff >= 1 then factor = 0.80
     elseif diff <= -5 and route.kind == "mob" and cap then factor = 1.15 end
     local rate = math.max(1, floor(route.pace * factor + 0.5))
-    if cap then rate = math.min(rate, cap) end
+    if cap then
+        rate = math.min(rate, cap)
+    elseif route.spawnSlots and route.respawnSeconds then
+        local cycle = route.respawnSeconds + 3600 / rate
+        local supplyRate = route.spawnSlots * 3600 / cycle
+        details[#details + 1] = fmt("Supply model uses %d local spawn positions and a VMaNGOS Classic 1.12 respawn of %.1f min. Allowing %s min to find and kill each target caps the sustained pace at %s/hour before competition.",
+            route.spawnSlots, route.respawnSeconds / 60, paceText(60 / rate), paceText(supplyRate))
+        rate = math.min(rate, supplyRate)
+    end
     details[#details + 1] = fmt("Estimated rate: %s %s/hour (base %d, level multiplier ×%.2f).", paceText(rate), unit, route.pace, factor)
     if campKey and not cap then
         details[#details + 1] = "The estimate assumes an uncontested route. To account for search and respawn time, count the available targets in a full loop and use /goldtrail camp 4 10, for example. Set your actual rate with /goldtrail rate."
     end
-    return rate
+    return rate, cap and "camp" or "estimate"
 end
 
-local function lootValue(outputs, rate, quotes, details)
-    local expected, vendor, priced, observedValue, observedPriced = 0, 0, 0, 0, 0
-    local conditional = 0
-    local lines = details and {}
+local function wilson(chance, sample)
+    local zSquared = wilsonZ^2
+    local denominator = 1 + zSquared / sample
+    local center = (chance + zSquared / (2 * sample)) / denominator
+    local margin = wilsonZ * math.sqrt((chance * (1 - chance) + zSquared / (4 * sample)) / sample) / denominator
+    return max(0, center - margin), min(1, center + margin)
+end
+
+local function sampledKills(output)
+    if not output.observed then return end
+    local trials = output.trials
+    if trials and trials.kills > 0 and output.drops ~= nil then
+        return output.drops, trials.kills
+    end
+    if output.sampleUnit == "killed" and output.sample and output.sample > 0 then
+        return floor(output.chance * output.sample + 0.5), output.sample
+    end
+end
+
+local function scoreLine(output, value)
+    if output.perLootWindow or output.conflict or output.referenceConflict then return end
+    local drops, kills = sampledKills(output)
+    if kills then
+        -- Missing loot windows count as unseen successes, even for lootable corpses.
+        -- This lower bound uses recorded drops out of kills, not a modeled per-kill rate.
+        if drops < 3 or (output.trials and output.trials.opened < 20) or (not output.trials and kills < 20) then return end
+        local lower = wilson(drops / kills, kills)
+        return {chance = min(output.chance, lower), worth = output.qty * value, supported = true}
+    end
+    if output.observed then return end
+    return {chance = output.chance, worth = output.qty * value}
+end
+
+local function lootValue(outputs, quotes, recommend)
+    local result = {expected = 0, vendor = 0, priced = 0, count = 0, observedValue = 0, observedPriced = 0, lines = {}}
     for _, output in ipairs(outputs) do
-        if output.perLootWindow then conditional = conditional + 1 end
-        if lines or not output.perLootWindow then
-            local q = A.Quote(quotes, output.id)
-            local value, channel = A.Sale(q)
-            local contribution
-            if not output.perLootWindow then
-                local perAction = output.chance * output.qty
-                if value ~= nil then
-                    contribution = perAction * value
-                    expected = expected + contribution
-                    priced = priced + 1
-                    if output.observed then
-                        observedValue = observedValue + contribution
-                        observedPriced = observedPriced + 1
-                    end
+        local line = {output = output}
+        result.lines[#result.lines + 1] = line
+        if not output.perLootWindow then
+            local quote = A.Quote(quotes, output.id)
+            local value, channel = A.Sale(quote)
+            local perAction = output.chance * output.qty
+            line.quote, line.channel = quote, channel
+            result.count = result.count + 1
+            if value ~= nil then
+                line.contribution = perAction * value
+                result.expected = result.expected + line.contribution
+                result.priced = result.priced + 1
+                if output.observed then
+                    result.observedValue = result.observedValue + line.contribution
+                    result.observedPriced = result.observedPriced + 1
                 end
-                vendor = vendor + perAction * (q.sell or 0)
+                if recommend then line.score = scoreLine(output, value) end
             end
-            if lines then
-                lines[#lines + 1] = {output = output, quote = q, channel = channel, contribution = contribution}
-            end
+            result.vendor = result.vendor + perAction * (quote.sell or 0)
         end
     end
-    if lines then
-        table.sort(lines, function(a, b)
-            local left, right = a.contribution or -1, b.contribution or -1
-            if left ~= right then return left > right end
-            return a.output.id < b.output.id
-        end)
-        for _, line in ipairs(lines) do
-            local output, q = line.output, line.quote
-            local hourly = rate and not output.perLootWindow and fmt(" → %.1f items/hour", rate * output.chance * output.qty) or ""
-            local contribution = line.contribution and (" Value per attempt: " .. A.Money(line.contribution) .. ".") or ""
-            local scope = output.perLootWindow and " in opened loot windows" or ""
-            details[#details + 1] = fmt("%s — %.2f%%%s drop chance, %.2f items per drop%s. %s. Sold via: %s.%s",
-                q.name, 100 * output.chance, scope, output.qty, hourly, prices(q), line.channel, contribution)
-            if output.perLootWindow then
-                details[#details + 1] = "This observation is excluded from the estimate because it has no per-kill drop rate."
-            end
-            if output.sample and output.sample > 0 then
-                local chance, sample = output.chance, output.sample
-                local zSquared = 1.96^2
-                local denominator = 1 + zSquared / sample
-                local center = (chance + zSquared / (2 * sample)) / denominator
-                local margin = 1.96 * math.sqrt((chance * (1 - chance) + zSquared / (4 * sample)) / sample) / denominator
-                local unit = output.sampleUnit == "killed" and "kills" or "loot windows"
-                details[#details + 1] = fmt("Sample: %d %s. 95%% confidence interval: %.1f–%.1f%%.", sample, unit,
-                    100 * math.max(0, center - margin), 100 * math.min(1, center + margin))
-            end
-            if output.source then details[#details + 1] = output.source end
-            if not output.perLootWindow and rate and rate >= 1 and output.chance < 0.1 then
-                local attempts = floor(rate)
-                details[#details + 1] = fmt("After %d independent attempts, the chance of getting no %s is about %.0f%%.", attempts, q.name, 100 * (1 - output.chance)^attempts)
+    return result
+end
+
+local function repeatableValue(line, attempts)
+    if not line or line.chance <= 0 or attempts < 2 then return 0 end
+    local chance = line.chance
+    -- Under independent kills, require at least a 50% chance of two or more drops.
+    local miss = 1 - chance
+    local zeroOrOne = miss^attempts + attempts * chance * miss^(attempts - 1)
+    return zeroOrOne <= 0.5 and attempts * chance * line.worth or 0
+end
+
+local function lootScore(loot, attempts)
+    loot.scores = loot.scores or {}
+    local score = loot.scores[attempts]
+    if not score then
+        score = {supported = 0, provisional = 0}
+        for _, line in ipairs(loot.lines) do
+            local value = repeatableValue(line.score, attempts)
+            if value > 0 then
+                local key = line.score.supported and "supported" or "provisional"
+                score[key] = score[key] + value
             end
         end
+        loot.scores[attempts] = score
     end
-    return expected, vendor, priced, observedValue, observedPriced, conditional
+    return score.supported, score.provisional
+end
+
+local function evidenceText(output)
+    local drops, kills = sampledKills(output)
+    local trials = output.trials
+    if kills and trials then
+        return fmt("Sample: %d drops in %d opened loot windows, %d lootable corpses, %d kills.",
+            drops, trials.opened, trials.lootable, kills)
+    end
+    if output.sample and output.sample > 0 then
+        local sample, chance = output.sample, output.chance
+        local lower, upper = wilson(chance, sample)
+        local unit = output.sampleUnit == "killed" and "kills" or "loot windows"
+        return fmt("Sample: %d %s. 95%% confidence interval: %.1f–%.1f%%.", sample, unit, 100 * lower, 100 * upper)
+    end
+end
+
+local function scoreDetail(output, line, attempts, provisional)
+    if output.perLootWindow then return "This observation is excluded from the estimate because it has no per-kill drop rate." end
+    if output.conflict then return "Forever sources disagree on the opened-window frequency. The score excludes this drop pending corroboration." end
+    if output.referenceConflict then return "The Classic reference rate remains in the average. The score excludes it because current Forever loot windows conflict with it." end
+    local drops, kills = sampledKills(output)
+    if kills and (output.trials and output.trials.opened or kills) < 20 then return "The score requires at least 20 sampled corpses." end
+    if kills and drops < 3 then return "The score requires at least three recorded drops." end
+    if output.observed and not kills then return "The historical observation lacks a verified kill denominator for scoring." end
+    if line and attempts and line.worth > 0 then
+        if line.supported then
+            local value = repeatableValue(line, attempts)
+            return fmt("Conservative rate: %.2f%% per kill. Score contribution: %s.", 100 * line.chance, A.Money(value))
+        end
+        if provisional then
+            return "Provisional score contribution: " .. A.Money(repeatableValue(line, attempts)) .. "."
+        end
+        return "The score uses supported earnings here. This reference or unsampled rate contributes to the average."
+    end
+end
+
+local function lootDetails(loot, rate, quotes, details, recommend, provisional)
+    local lines = {}
+    for i, line in ipairs(loot.lines) do lines[i] = line end
+    table.sort(lines, function(a, b)
+        local left, right = a.contribution or -1, b.contribution or -1
+        if left ~= right then return left > right end
+        if a.output.id ~= b.output.id then return a.output.id < b.output.id end
+        return not a.output.perLootWindow and b.output.perLootWindow == true
+    end)
+    for _, line in ipairs(lines) do
+        local output = line.output
+        local q = line.quote or A.Quote(quotes, output.id)
+        local scope = output.perLootWindow and " in opened loot windows" or ""
+        local hourly = rate and not output.perLootWindow and fmt(" → %.1f items/hour", rate * output.chance * output.qty) or ""
+        local sale = line.channel and fmt(" %s. Sold via: %s.", prices(q), line.channel) or ""
+        local contribution = line.contribution and (" Value per attempt: " .. A.Money(line.contribution) .. ".") or ""
+        details[#details + 1] = fmt("%s — %.2f%%%s drop chance, %.2f items per drop%s.%s%s",
+            q.name, 100 * output.chance, scope, output.qty, hourly, sale, contribution)
+        local evidence = evidenceText(output)
+        if evidence then details[#details + 1] = evidence end
+        if output.source then details[#details + 1] = output.source end
+        if output.classicChance ~= nil then
+            details[#details + 1] = fmt("Separate Classic reference: %.2f%% per kill. The average uses the Forever rate above.", 100 * output.classicChance)
+        end
+        if recommend or output.perLootWindow then
+            local context = scoreDetail(output, line.score, rate and floor(rate), provisional)
+            if context then details[#details + 1] = context end
+        end
+        if not output.perLootWindow and rate and rate >= 1 and output.chance < 0.1 then
+            local attempts = floor(rate)
+            details[#details + 1] = fmt("At the average rate, the chance of getting no %s in %d independent attempts is about %.0f%%.", q.name, attempts, 100 * (1 - output.chance)^attempts)
+        end
+    end
+end
+
+local function scoreRoute(row, rate, loot, coin)
+    local attempts = floor(rate)
+    local supported, provisional = lootScore(loot, attempts)
+    local coinScore = coin and scoreLine(coin, 1)
+    if coinScore and coinScore.supported then
+        supported = supported + repeatableValue(coinScore, attempts)
+    else
+        provisional = provisional + repeatableValue(coinScore, attempts)
+    end
+    if supported > 0 then
+        row.score = supported
+    elseif provisional > 0 then
+        row.score, row.provisional = provisional, true
+    else
+        row.score = 0
+    end
+end
+
+local function recommendationDetails(row, loot, coin, rate, details)
+    if row.score ~= nil and rate > 0 then
+        details[#details + 1] = fmt("The score counts returns with at least a 50%% chance of two or more drops in %d whole kills. Forever rates need 20 sampled corpses and three recorded drops. The comparison uses the lower end of a 95%% Wilson interval for recorded drops per kill. Unopened corpses count as no recorded drop. The calculation assumes independent kills.", floor(rate))
+        if row.score == 0 then
+            details[#details + 1] = "No priced return met the evidence and repeatability checks at this pace. Rare and disputed drops may still contribute to the average."
+        elseif row.provisional then
+            details[#details + 1] = "This provisional score uses Classic or unsampled rates. Positive scores backed by Forever observations rank ahead of provisional scores."
+        else
+            details[#details + 1] = "The score uses qualifying Forever observations. Reference rates and rare or disputed drops may still contribute to the average."
+        end
+        details[#details + 1] = "The score compares routes using the listed pace, stack sizes, and prices. Actual earnings may vary."
+    end
+    if loot.count > 0 then
+        details[#details + 1] = fmt("Prices available for %d of %d per-kill item entries. Items without a current AH quote use their vendor price when available.", loot.priced, loot.count)
+    end
+end
+
+local function coinDetails(coin, rate, details, recommend)
+    if coin then
+        details[#details + 1] = coin.chance == 0 and "Direct coin: measured zero coin drops."
+            or fmt("Direct coin: %.2f%% of kills yield money, averaging %s per positive drop%s.",
+                100 * coin.chance, A.Money(coin.qty), rate and (" → " .. A.Money(rate * coin.chance * coin.qty) .. " / 60 min") or "")
+        local evidence = evidenceText(coin)
+        if evidence then details[#details + 1] = evidence end
+        if coin.source then details[#details + 1] = coin.source end
+        if recommend and coin.chance > 0 then
+            local context = scoreDetail(coin, scoreLine(coin, 1), rate and floor(rate), false)
+            if context then details[#details + 1] = context end
+        end
+    else
+        details[#details + 1] = "Direct coin is unmeasured and excluded."
+    end
+end
+
+local function perKillValue(outputs, quotes, estimates)
+    local loot = estimates[outputs]
+    if not loot then
+        loot = lootValue(outputs, quotes, true)
+        estimates[outputs] = loot
+    end
+    return loot
 end
 
 local function routeRow(route, profile, quotes, includeDetails, estimates)
     local skill = profile.skills[route.skill]
-    local combat = route.kind == "mob" or route.killLoot
+    local mob = route.kind == "mob"
+    local combat = mob or route.killLoot
     local buffer = combat and (A.charDB.mobBuffer or 4) or 0
     if profile.level + buffer < route.min
         or (route.skill and (not skill or (skill.effectiveRank or skill.rank) < route.rank)) then return end
@@ -131,7 +294,8 @@ local function routeRow(route, profile, quotes, includeDetails, estimates)
     if route.skill then required = required .. fmt(" · %s %d (you have %d)", skill.name, route.rank, skill.effectiveRank or skill.rank) end
     if route.mobLow and route.mobHigh then required = required .. fmt(" · mob levels %d–%d", route.mobLow, route.mobHigh) end
     local campKey = combat and (route.campKey or route.id) or nil
-    local row = {id = route.id, kind = route.kind, name = route.name, subtitle = route.place, campKey = campKey, spot = route.spot}
+    local row = {id = route.id, kind = route.kind, name = route.name, subtitle = route.place, campKey = campKey,
+        paceKey = route.paceKey, sameLegacySite = route.sameLegacySite, spot = route.spot}
     if route.territory and route.territory ~= "Contested" and route.territory ~= profile.faction and profile.faction then
         row.subtitle = row.subtitle .. " · opposing faction territory"
     end
@@ -144,54 +308,71 @@ local function routeRow(route, profile, quotes, includeDetails, estimates)
     end
     local d = {route.action, "Where: " .. route.place, "Requirements: " .. required .. ". " .. route.requirements,
         "Risk: " .. risk}
-    local rate = routePace(route, profile, row, d)
-    local killValue, killVendor, killPriced, killCount = 0, 0, 0, 0
-    if route.killLoot then
-        d[#d + 1] = "Kill loot"
-        killCount = #route.killLoot
-        killValue, killVendor, killPriced = lootValue(route.killLoot, rate, quotes, includeDetails and d)
-        d[#d + 1] = "Skinning loot"
+    local rate, paceSource = routePace(route, profile, row, d)
+    row.paceSource = paceSource
+    if combat and paceSource then
+        local paceLabel = paceSource == "measured" and "your measured pace" or paceSource == "camp" and "your camp limit" or "modeled pace"
+        row.subtitle = row.subtitle .. " · " .. paceLabel
     end
-    local estimate = estimates and estimates[route.outputs]
-    if not estimate then
-        estimate = {lootValue(route.outputs, rate, quotes, includeDetails and d)}
-        if estimates then estimates[route.outputs] = estimate end
-    end
-    local value, vendor, priced, observedValue, observedPriced, conditional = unpack(estimate)
-    local count = #route.outputs - conditional
-    local complete = priced + killPriced == count + killCount
+    local killLoot = route.killLoot and perKillValue(route.killLoot, quotes, estimates)
+    local loot = mob and perKillValue(route.outputs, quotes, estimates) or lootValue(route.outputs, quotes)
+    local coin = route.coin
+    local coinValue = coin and coin.chance * coin.qty or 0
+    local value = loot.expected + (killLoot and killLoot.expected or 0) + coinValue
+    local vendor = loot.vendor + (killLoot and killLoot.vendor or 0)
+    local count = loot.count + (killLoot and killLoot.count or 0)
+    local priced = loot.priced + (killLoot and killLoot.priced or 0)
+    local complete = priced == count
+    local missingKillRate = killLoot ~= nil and killLoot.count == 0 and coinValue == 0
     if rate == 0 then
         row.value = 0
         d[#d + 1] = "A rate of zero gives an estimated 0c per hour."
-    elseif route.lootUnknown then
+    elseif route.lootUnknown and not coin then
         row.label = "No loot data"
-    elseif count + killCount == 0 then
-        row.label = "No per-kill drop rate"
+    elseif count == 0 and coinValue == 0 then
+        row.label = coin and "No per-kill item data" or "No per-kill drop rate"
     elseif rate == nil then
         row.label = "Measure mob availability"
-        if complete or priced > 0 then
-            d[#d + 1] = "Estimated loot value per attempt: " .. A.Money(value + killValue) .. "."
+        if complete or priced > 0 or coin then
+            d[#d + 1] = "Estimated loot value per attempt: " .. A.Money(value) .. "."
         end
-    elseif complete or (route.npcId and priced > 0) then
-        row.value = rate * (value + killValue)
-        row.partial = not complete
-        d[#d + 1] = "Loot value per hour: " .. A.Money(row.value) .. ". Vendor value: " .. A.Money(rate * (vendor + killVendor)) .. ". The estimate excludes travel and repairs."
-        if combat then d[#d + 1] = "Estimated loot value per attempt: " .. A.Money(value + killValue) .. "." end
-        if observedPriced > 0 then
-            d[#d + 1] = "Items measured in Forever contribute " .. A.Money(rate * observedValue) .. " / 60 min."
+    elseif complete or coinValue > 0 or (combat and priced > 0) then
+        row.value = rate * value
+        row.partial = not complete or missingKillRate
+        local vendorText = "Vendor value of items: " .. A.Money(rate * vendor) .. ". The estimate excludes travel and repairs."
+        d[#d + 1] = mob and vendorText or "Loot value per hour: " .. A.Money(row.value) .. ". " .. vendorText
+        if combat then d[#d + 1] = "Estimated loot value per attempt: " .. A.Money(value) .. "." end
+        local regular = killLoot or loot
+        if regular.observedPriced > 0 then
+            d[#d + 1] = "Forever-derived per-kill item rates contribute " .. A.Money(rate * regular.observedValue) .. " to the hourly average."
         end
-        if not complete then
-            d[#d + 1] = fmt("Partial estimate: prices are available for %d of %d loot entries.", priced, count)
+        if combat and regular.observedPriced < regular.priced then
+            d[#d + 1] = "Reference item rates contribute " .. A.Money(rate * (regular.expected - regular.observedValue)) .. " to the hourly average."
         end
     else
-        row.label = "No loot data"
+        row.label = "Missing loot prices"
     end
+    if mob and row.value ~= nil then scoreRoute(row, rate, loot, coin) end
     if includeDetails then
+        if mob then recommendationDetails(row, loot, coin, rate, d) end
+        if killLoot then
+            d[#d + 1] = "Kill loot"
+            if killLoot.count == 0 then d[#d + 1] = "No per-kill item rates are available for the regular loot." end
+            if killLoot.priced < killLoot.count then
+                d[#d + 1] = fmt("Prices available for %d of %d per-kill item entries.", killLoot.priced, killLoot.count)
+            end
+            lootDetails(killLoot, rate, quotes, d)
+            coinDetails(coin, rate, d, false)
+            d[#d + 1] = "Skinning loot"
+        end
+        if mob then coinDetails(coin, rate, d, true) end
+        lootDetails(loot, rate, quotes, d, mob, row.provisional)
+        if route.lootReset then d[#d + 1] = "Forever loot changed on " .. route.lootReset .. ". Earlier rates may differ." end
         d[#d + 1] = "Estimate source: " .. route.source
         d[#d + 1] = saleAssumptions()
         row.details = d
     else
-        row.loadDetails = function() return routeRow(route, profile, quotes, true).details end
+        row.loadDetails = function() return routeRow(route, profile, quotes, true, estimates).details end
     end
     return row
 end
@@ -284,16 +465,33 @@ local function craftRow(r, profile, quotes, inventory, purse, now)
     return row
 end
 
+local function comparison(row)
+    local value = row.kind == "mob" and row.score or row.value
+    if value == nil then return 0, 0 end
+    if value <= 0 then return 1, value end
+    return row.provisional and 2 or 3, value
+end
+
+local function ranksBefore(a, b)
+    -- Use the same ordering for every filter, including mixed farming hours and crafting batches.
+    local groupA, valueA = comparison(a)
+    local groupB, valueB = comparison(b)
+    if groupA ~= groupB then return groupA > groupB end
+    if valueA ~= valueB then return valueA > valueB end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
+end
+
 function A.Rank()
     local profile = A.GetProfile()
     local rows, quotes, inventory, estimates = {}, {}, {}, {}
-    local mobs, mobStatus = A.GetMobRoutes(profile, A.charDB.mobBuffer or 4)
+    local mobs, mobStatus, skinningCamps = A.GetMobRoutes(profile, A.charDB.mobBuffer or 4)
     local sharedCamps = {}
     for _, route in ipairs(mobs or {}) do
         local row = routeRow(route, profile, quotes, false, estimates)
         if row then
             rows[#rows + 1] = row
-            if route.campKey then sharedCamps[route.campKey] = true end
+            if route.campKey then sharedCamps[route.campKey] = route end
         end
     end
     for _, route in ipairs(A.routes) do
@@ -304,9 +502,22 @@ function A.Rank()
             measured = pace ~= nil or (camp ~= nil and not sharedCamps[campKey])
         end
         if route.kind ~= "mob" or not mobs or measured then
-            local row = routeRow(route, profile, quotes, true)
+            local camp = skinningCamps and skinningCamps[route.targetId]
+            local candidate = route.kind == "mob" and A.ResearchMobRoute and A.ResearchMobRoute(route, camp and camp.evidence) or route
+            if route.killLoot then
+                local evidence = camp and camp.evidence or A.MobEvidence(route.targetId)
+                candidate = setmetatable({}, {__index = route})
+                candidate.killLoot, candidate.coin, candidate.lootReset = evidence.outputs, evidence.coin, evidence.lootReset
+                candidate.source = evidence.source .. " Route notes: " .. route.source
+                if camp then
+                    candidate.spawnSlots, candidate.respawnSeconds = camp.spawnSlots, camp.respawnSeconds
+                    candidate.measureCamp = camp.measureCamp
+                else
+                    candidate.measureCamp = "Time a full loop on this skinning route to establish how many beasts you can claim."
+                end
+            end
+            local row = routeRow(candidate, profile, quotes, route.kind ~= "mob" and not route.killLoot, estimates)
             if row then
-                if measured then row.subtitle = row.subtitle .. " · measured rate" end
                 rows[#rows + 1] = row
             end
         end
@@ -317,15 +528,7 @@ function A.Rank()
         local row = craftRow(recipe, profile, quotes, inventory, purse, now)
         if row then rows[#rows + 1] = row end
     end
-    table.sort(rows, function(a, b)
-        if a.value ~= b.value then
-            if a.value == nil then return false end
-            if b.value == nil then return true end
-            return a.value > b.value
-        end
-        if a.name ~= b.name then return a.name < b.name end
-        return a.id < b.id
-    end)
+    table.sort(rows, ranksBefore)
     local ah = A.AuctionAPI()
     local market = ah and ah.GetAuctionPriceByItemID and "AH: quotes up to 7 days old" or "AH: enable Auctionator and run a scan"
     return profile, rows, fmt("%s  ·  %d recipes  ·  Open each profession window to load its recipes.\n%s", market, #recipes, mobStatus or "")

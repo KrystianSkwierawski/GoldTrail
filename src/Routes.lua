@@ -1,8 +1,13 @@
 local _, A = ...
 
+local desolaceWind = "These elementals are scattered through Desolace. Count this species over full loops on your layer, including time spent searching and waiting."
 A.mobCampMeasurements = {
     [7132] = "The loop covers two pools. Other players can clear both before you return.",
     [4494] = "The target spawns at one tower. After clearing the area, wait for Scarlet Spellbinders to respawn.",
+    [11576] = desolaceWind, -- Whirlwind Ripper
+    [11577] = desolaceWind, -- Whirlwind Stormwalker
+    [11578] = desolaceWind, -- Whirlwind Shredder
+    [9377] = "Swirling Vortex locations are spread across the Shimmering Flats. Time several complete loops to establish their availability on your layer.",
 }
 
 -- Pace estimates assume a quiet hour and include running the loop and looting.
@@ -23,7 +28,7 @@ local plaguebatLoot = {
 
 A.routes = {
     {
-        id = "northshire-young-wolf", name = "Wolf Fangs and Pelts in Northshire", kind = "mob",
+        id = "northshire-young-wolf", name = "Wolf Fangs and Pelts in Northshire", kind = "mob", targetId = 299,
         min = 1, mobLow = 1, mobHigh = 1, faction = "Alliance", pace = 48,
         place = "Elwynn Forest · Northshire Valley",
         action = "Loop through the trees and clearings along the road west of Northshire Abbey. Kill Young Wolves and sell their fangs, claws, and pelts back at the abbey.",
@@ -37,7 +42,7 @@ A.routes = {
         source = "Classic Era drop rates (Keldurn, NPC 299). Vendor trash observed in Forever (ItemTree). Estimated pace.",
     },
     {
-        id = "coldridge-young-wolf", name = "Coldridge Valley Wolves", kind = "mob",
+        id = "coldridge-young-wolf", name = "Coldridge Valley Wolves", kind = "mob", targetId = 705,
         min = 1, mobLow = 1, mobHigh = 1, faction = "Alliance", pace = 47,
         place = "Dun Morogh · Coldridge Valley",
         action = "Head through the trees from Anvilmar toward the center of the valley. Circle the clearing, kill Ragged Young Wolves, and return to the Anvilmar vendor.",
@@ -51,7 +56,7 @@ A.routes = {
         source = "Vendor trash confirmed in Forever (ItemTree). Classic Era drop-rate model. Estimated pace.",
     },
     {
-        id = "shadowglen-thistle-boar", name = "Boars Around Aldrassil", kind = "mob",
+        id = "shadowglen-thistle-boar", name = "Boars Around Aldrassil", kind = "mob", targetId = 1984,
         min = 1, mobLow = 1, mobHigh = 2, faction = "Alliance", pace = 46,
         place = "Teldrassil · Shadowglen",
         action = "Circle the clearing around Aldrassil and kill Young Thistle Boars along the treeline. Return along the outer edge of the clearing.",
@@ -64,7 +69,7 @@ A.routes = {
         source = "Vendor trash confirmed in Forever (ItemTree). Classic Era drop-rate model. Estimated pace.",
     },
     {
-        id = "trials-mottled-boar", name = "Boar Tusks in the Valley of Trials", kind = "mob",
+        id = "trials-mottled-boar", name = "Boar Tusks in the Valley of Trials", kind = "mob", targetId = 3098,
         min = 1, mobLow = 1, mobHigh = 2, faction = "Horde", pace = 48,
         place = "Durotar · Valley of Trials",
         action = "Head out of The Den and loop through the open ground between the road and the valley walls. Kill Mottled Boars and return to the vendor by The Den.",
@@ -77,7 +82,7 @@ A.routes = {
         source = "Vendor trash confirmed in Forever (ItemTree). Classic Era drop-rate model. Estimated pace.",
     },
     {
-        id = "red-cloud-plainstrider", name = "Feathers on Red Cloud Mesa", kind = "mob",
+        id = "red-cloud-plainstrider", name = "Feathers on Red Cloud Mesa", kind = "mob", targetId = 2955,
         min = 1, mobLow = 1, mobHigh = 2, faction = "Horde", pace = 46,
         place = "Mulgore · Red Cloud Mesa, fields beyond Camp Narache",
         action = "From Camp Narache, make a short loop through the meadow between the tents and the northbound road. Kill regular Plainstriders and sell their feathers and eggshells.",
@@ -91,7 +96,7 @@ A.routes = {
         source = "Loot confirmed in Forever (ItemTree). Classic Era drop-rate model. Estimated pace.",
     },
     {
-        id = "deathknell-scavenger", name = "Fangs and Claws in Deathknell", kind = "mob",
+        id = "deathknell-scavenger", name = "Fangs and Claws in Deathknell", kind = "mob", targetId = 1508,
         min = 1, mobLow = 1, mobHigh = 1, faction = "Horde", pace = 46,
         place = "Tirisfal Glades · Deathknell, clearing below the crypt",
         action = "Follow the road down from the crypt to the clearing. Circle the roadside trees and kill Young Scavengers. Sell the loot at a vendor in Deathknell.",
@@ -105,7 +110,7 @@ A.routes = {
         source = "Vendor trash confirmed in Forever (ItemTree). Classic Era drop-rate model. Estimated pace.",
     },
     {
-        id = "elwynn-wolf", name = "Wolf Meat Near Goldshire", kind = "mob",
+        id = "elwynn-wolf", name = "Wolf Meat Near Goldshire", kind = "mob", targetId = 525,
         min = 5, mobLow = 5, mobHigh = 6, faction = "Alliance", pace = 65,
         place = "Elwynn Forest · woods west of Goldshire",
         action = "Take the westbound road out of Goldshire and turn into the woods between the road and Stonefield Farm. Loop through the clearings from the western treeline (29, 73) to the approach to Mirror Lake (37, 63), killing Mangy Wolves.",
@@ -119,7 +124,7 @@ A.routes = {
         source = "Classic Era locations and drop rates (ItemTree). Loot confirmed in Forever (ItemTree). Estimated pace.",
     },
     {
-        id = "durotar-crab", name = "Crabs on the Durotar Coast", kind = "mob",
+        id = "durotar-crab", name = "Crabs on the Durotar Coast", kind = "mob", targetId = 3107,
         min = 7, mobLow = 7, mobHigh = 8, faction = "Horde", pace = 65,
         place = "Durotar · coast east of Sen'jin Village",
         action = "Hunt Surf Crawlers on the east coast between the crossing to the Echo Isles and the beach north of the village. Return along the waterline.",
@@ -132,7 +137,7 @@ A.routes = {
         source = "Loot confirmed in Forever (ItemTree). Classic Era drop rates (ItemTree). Estimated pace.",
     },
     {
-        id = "tirisfal-bat", name = "Bat Wings in Tirisfal", kind = "mob",
+        id = "tirisfal-bat", name = "Bat Wings in Tirisfal", kind = "mob", targetId = 1554,
         min = 8, mobLow = 8, mobHigh = 9, faction = "Horde", pace = 65,
         place = "Tirisfal Glades · Balnir Farmstead and the south side of the road to The Bulwark",
         action = "Circle the fields of Balnir Farmstead, then look for Vampiric Duskbats along the eastbound path. Turn back before The Bulwark.",
@@ -147,7 +152,7 @@ A.routes = {
         source = "Classic Era locations and drop rates (ItemTree). Loot confirmed in Forever (ItemTree). Estimated pace.",
     },
     {
-        id = "elwynn-bandit", name = "Linen Cloth Near Goldshire", kind = "mob",
+        id = "elwynn-bandit", name = "Linen Cloth Near Goldshire", kind = "mob", targetId = 116, windowLoot = true,
         min = 8, mobLow = 8, mobHigh = 9, faction = "Alliance", pace = 58,
         place = "Elwynn Forest · Fargodeep Mine and the farms south of Goldshire",
         action = "Look for Defias Bandits in the fields between Stonefield Farm and Maclure Vineyards. Follow the edges of the fields and return past the mine entrance.",
@@ -159,7 +164,7 @@ A.routes = {
         source = "Forever observations from opened loot windows (AHledger, NPC 116). Assumes 1–2 items per drop. Estimated pace.",
     },
     {
-        id = "westfall-harvester", name = "Golem Isospring from Harvest Watchers", kind = "mob",
+        id = "westfall-harvester", name = "Golem Isospring from Harvest Watchers", kind = "mob", targetId = 114, windowLoot = true,
         min = 14, mobLow = 14, mobHigh = 15, faction = "Alliance", pace = 62,
         place = "Westfall · Furlbrow's Pumpkin Farm and The Molsen Farm fields",
         action = "Look for Harvest Watchers in the fields of Furlbrow's Pumpkin Farm. If the fields are busy, cross to the farms west of the main road and circle the crops at The Molsen Farm.",
@@ -174,7 +179,7 @@ A.routes = {
         source = "Forever Drop Rate observations (NPC 114, 92 looted mobs). Loot confirmed by ItemTree PlayerSources. Estimated pace.",
     },
     {
-        id = "westfall-linen", name = "Linen Cloth from Defias Pillagers in Moonbrook", kind = "mob",
+        id = "westfall-linen", name = "Linen Cloth from Defias Pillagers in Moonbrook", kind = "mob", targetId = 589, windowLoot = true,
         min = 15, mobLow = 14, mobHigh = 15, faction = "Alliance", pace = 52,
         place = "Westfall · Moonbrook and the western farms",
         action = "Follow the road from Sentinel Hill to Moonbrook. Circle the outskirts and kill Defias Pillagers outside. If the village is busy, try the fields to the north.",
@@ -186,22 +191,22 @@ A.routes = {
         source = "Forever Drop Rate observations (NPC 589, 10 looted mobs). Stack size assumed. Estimated pace.",
     },
     {
-        id = "barrens-harpy", name = "Light Feather and Wool Cloth from Harpies", kind = "mob",
+        id = "barrens-harpy", name = "Light Feather and Wool Cloth from Harpies", kind = "mob", targetId = 3278,
         min = 16, mobLow = 16, mobHigh = 17, faction = "Horde", pace = 62,
         place = "The Barrens · The Dry Hills",
         action = "Head northwest from The Crossroads to The Dry Hills. Circle the camp along the slopes and pull Witchwing Slayers from the outer positions.",
         requirements = "Save Light Feather and Wool Cloth for the auction house.",
         risk = "Harpies stand in groups. Moving deeper into the camp can pull Witchwing Windcallers.",
         outputs = {
-            { id = 17056, chance = 0.273, qty = 1 }, -- Light Feather
-            { id = 2592, chance = 0.174, qty = 1 }, -- Wool Cloth
-            { id = 2589, chance = 0.149, qty = 1 }, -- Linen Cloth
+            { id = 17056, perLootWindow = true, chance = 0.273, qty = 1 }, -- Light Feather
+            { id = 2592, perLootWindow = true, chance = 0.174, qty = 1 }, -- Wool Cloth
+            { id = 2589, perLootWindow = true, chance = 0.149, qty = 1 }, -- Linen Cloth
             { id = 5115, chance = 0.226, qty = 1 }, -- Broken Wishbone
         },
         source = "Feathers and cloth use Forever observations (AHledger, NPC 3278) and assume one item per drop. Broken Wishbone uses Classic Era data (ItemTree). Estimated pace.",
     },
     {
-        id = "duskwood-wool", name = "Wool Cloth at Raven Hill Cemetery", kind = "mob",
+        id = "duskwood-wool", name = "Wool Cloth at Raven Hill Cemetery", kind = "mob", targetId = 531, windowLoot = true,
         min = 24, mobLow = 24, mobHigh = 25, faction = "Alliance", pace = 62,
         place = "Duskwood · Raven Hill Cemetery",
         action = "Circle the clearing past the outer graves and ruins of Raven Hill Cemetery. Kill Skeletal Fiends above ground.",
@@ -215,7 +220,7 @@ A.routes = {
         source = "Forever observations (AHledger, NPC 531). Assumes one item per drop. Estimated pace.",
     },
     {
-        id = "wetlands-crocolisk", name = "Crocolisk Meat in the Wetlands", kind = "mob",
+        id = "wetlands-crocolisk", name = "Crocolisk Meat in the Wetlands", kind = "mob", targetId = 1400,
         min = 23, mobLow = 23, mobHigh = 24, pace = 57,
         place = "Wetlands · northern floodplains",
         action = "Head north from the main road into the floodplains. Look for Wetlands Crocolisks on the banks from the central marsh to the bend below Dun Modr, then return along the water.",
@@ -225,7 +230,7 @@ A.routes = {
         source = "Loot confirmed in Forever (ItemTree). Classic Era drop-rate model (ItemTree). Estimated pace.",
     },
     {
-        id = "alterac-silk", name = "Silk Cloth from Crushridge Ogres", kind = "mob",
+        id = "alterac-silk", name = "Silk Cloth from Crushridge Ogres", kind = "mob", targetId = 2252, windowLoot = true,
         min = 34, mobLow = 34, mobHigh = 35, pace = 62,
         place = "Alterac Mountains · southern outskirts of the Ruins of Alterac",
         action = "Approach from Hillsbrad Foothills and circle the south and east sides of the ruins. Kill regular Crushridge Ogres outside the walls.",
@@ -238,7 +243,7 @@ A.routes = {
         source = "Forever observations (AHledger, NPC 2252). Assumes one piece of cloth per drop. Estimated pace.",
     },
     {
-        id = "stranglethorn-basilisk", name = "Basilisk Spines on the Savage Coast", kind = "mob",
+        id = "stranglethorn-basilisk", name = "Basilisk Spines on the Savage Coast", kind = "mob", targetId = 689, windowLoot = true,
         min = 34, mobLow = 33, mobHigh = 35, pace = 58,
         place = "Stranglethorn Vale · Savage Coast, ruins of Zul'Kunda",
         action = "Hunt Crystal Spine Basilisks along the shore from the north edge of Zul'Kunda toward the open beach. Return along the same stretch of coast.",
@@ -253,23 +258,23 @@ A.routes = {
         source = "Forever Drop Rate observations (NPC 689, 78 looted mobs). Estimated pace.",
     },
     {
-        id = "badlands-earth", name = "Elemental Earth in the Badlands", kind = "mob",
+        id = "badlands-earth", name = "Elemental Earth in the Badlands", kind = "mob", targetId = 92,
         min = 39, mobLow = 39, mobHigh = 40, pace = 57,
         place = "Badlands · southern foothills west of Agmond's End",
         action = "Search the slopes east of Camp Cagg between the southern ogre camps and Agmond's End. Hunt Rock Elementals. Turn back where the valley wall bends north.",
         requirements = "Collect Elemental Earth, Deeprock Salt, Solid Stone, and gray fragments.",
         risk = "Lesser and Greater Rock Elementals have separate loot tables. Avoid ogres and Kargath guards.",
         outputs = {
-            { id = 7067, chance = 0.131, qty = 1 }, -- Elemental Earth
-            { id = 8150, chance = 0.115, qty = 1 }, -- Deeprock Salt
-            { id = 7912, chance = 0.277, qty = 1 }, -- Solid Stone
+            { id = 7067, perLootWindow = true, chance = 0.131, qty = 1 }, -- Elemental Earth
+            { id = 8150, perLootWindow = true, chance = 0.115, qty = 1 }, -- Deeprock Salt
+            { id = 7912, perLootWindow = true, chance = 0.277, qty = 1 }, -- Solid Stone
             { id = 4784, chance = 0.568, qty = 1 }, -- Lifeless Stone
             { id = 4553, chance = 0.399, qty = 1 }, -- Jagged Piece of Stone
         },
         source = "Materials use Forever observations (AHledger, NPC 92) and assume one item per drop. Vendor trash uses Classic Era data (ItemTree). Estimated pace.",
     },
     {
-        id = "badlands-flame-sac", name = "Small Flame Sacs in Lethlor Ravine", kind = "mob",
+        id = "badlands-flame-sac", name = "Small Flame Sacs in Lethlor Ravine", kind = "mob", targetId = 2725,
         min = 41, mobLow = 41, mobHigh = 43, pace = 49,
         place = "Badlands · Lethlor Ravine",
         action = "Follow the floor of the eastern ravine from its north entrance to the bend south. Kill and loot Scalding Whelps along the way.",
@@ -281,7 +286,7 @@ A.routes = {
         source = "Classic Era drop-rate model (ItemTree, NPC 2725). Estimated pace.",
     },
     {
-        id = "tanaris-eggs", name = "Giant Eggs from Fire Rocs", kind = "mob",
+        id = "tanaris-eggs", name = "Giant Eggs from Fire Rocs", kind = "mob", targetId = 5429,
         min = 43, mobLow = 43, mobHigh = 45, pace = 54,
         place = "Tanaris · desert southwest of Gadgetzan",
         action = "Ride west from Gadgetzan along the edge of the desert, then curve south above The Gaping Chasm. Look for Fire Rocs on open ground before the ogre camps.",
@@ -296,7 +301,7 @@ A.routes = {
         source = "Classic Era drop-rate model (ItemTree). Eggs, wings, and bones also observed in Forever. Estimated pace.",
     },
     {
-        id = "tanaris-mageweave", name = "Mageweave Cloth at Dunemaul Compound", kind = "mob",
+        id = "tanaris-mageweave", name = "Mageweave Cloth at Dunemaul Compound", kind = "mob", targetId = 5474, windowLoot = true,
         min = 47, mobLow = 47, mobHigh = 48, pace = 58,
         place = "Tanaris · Dunemaul Compound",
         action = "Approach from the desert and loop around the outer tents. Pull Dunemaul Brutes at the edge of the camp onto open ground.",
@@ -308,7 +313,7 @@ A.routes = {
         source = "Forever observations (AHledger, NPC 5474). Assumes one piece of cloth per drop. Estimated pace.",
     },
     {
-        id = "felwood-ooze", name = "Vendor Trash from Felwood Oozes", kind = "mob",
+        id = "felwood-ooze", name = "Vendor Trash from Felwood Oozes", kind = "mob", targetId = 7086,
         min = 49, mobLow = 49, mobHigh = 50, pace = 60,
         place = "Felwood · pools south of Jaedenar",
         action = "Follow the main trail north from Emerald Sanctuary. Search the green pools south of Jaedenar and kill Cursed Oozes above ground.",
@@ -324,7 +329,7 @@ A.routes = {
         source = "Classic Era vendor-trash model (ItemTree). Bag contents are excluded from the estimate. Estimated pace.",
     },
     {
-        id = "felwood-water", name = "Essence of Water in Irontree Woods", kind = "mob",
+        id = "felwood-water", name = "Essence of Water in Irontree Woods", kind = "mob", targetId = 7132,
         measureCamp = A.mobCampMeasurements[7132],
         min = 53, mobLow = 53, mobHigh = 54, pace = 55,
         place = "Felwood · Irontree Woods",
@@ -340,7 +345,7 @@ A.routes = {
         source = "Classic Era drop-rate model (ItemTree, NPC 7132). Assumes one item per drop. Estimated pace.",
     },
     {
-        id = "ungoro-fire", name = "Elemental Fire at Fire Plume Ridge", kind = "mob",
+        id = "ungoro-fire", name = "Elemental Fire at Fire Plume Ridge", kind = "mob", targetId = 6521,
         min = 54, mobLow = 54, mobHigh = 55, pace = 56,
         place = "Un'Goro Crater · Fire Plume Ridge",
         action = "Climb the central volcano from its base and loop around the outer ledges. Kill Living Blazes on both slopes. Return to your starting point around the far side of the cone.",
@@ -355,7 +360,7 @@ A.routes = {
         source = "Classic Era drop-rate model (ItemTree, NPC 6521). Estimated pace.",
     },
     {
-        id = "epl-bats", name = "Vendor Trash from Plaguebats", kind = "mob",
+        id = "epl-bats", name = "Vendor Trash from Plaguebats", kind = "mob", targetId = 8600,
         min = 54, mobLow = 53, mobHigh = 55, pace = 61,
         place = "Eastern Plaguelands · southern edge east of the Thondroril River crossing",
         action = "Take the road east from the bridge, then arc along the southern edge of the zone. Kill Plaguebats between the crossing and Corin's Crossing.",
@@ -365,7 +370,7 @@ A.routes = {
         source = "Classic Era route and vendor-trash model (ItemTree). Estimated pace.",
     },
     {
-        id = "silithus-air", name = "Essence of Air in Crystal Vale", kind = "mob",
+        id = "silithus-air", name = "Essence of Air in Crystal Vale", kind = "mob", targetId = 11744,
         min = 56, mobLow = 55, mobHigh = 57, pace = 57,
         place = "Silithus · Crystal Vale",
         action = "Ride northwest from Cenarion Hold. Loop along the base of the rocks in Crystal Vale and kill Dust Stormers.",
@@ -379,7 +384,7 @@ A.routes = {
         source = "Classic Era drop-rate model (ItemTree, NPC 11744). Estimated pace.",
     },
     {
-        id = "wpl-crusader", name = "Runecloth and a Chance at the Crusader Formula", kind = "mob",
+        id = "wpl-crusader", name = "Runecloth and a Chance at the Crusader Formula", kind = "mob", targetId = 4494,
         measureCamp = A.mobCampMeasurements[4494],
         min = 58, mobLow = 57, mobHigh = 58, pace = 32,
         place = "Western Plaguelands · tower on the road to Hearthglen",
@@ -389,7 +394,7 @@ A.routes = {
         outputs = {
             { id = 14047, chance = 0.346, qty = 2 }, -- Runecloth
         },
-        source = "Runecloth uses Classic Era data (MetaForge, NPC 4494) and assumes two pieces per drop. The formula is excluded from the estimate because its availability is uncertain. Estimated pace.",
+        source = "The original Runecloth estimate uses Classic Era data (MetaForge, NPC 4494) and assumes two pieces per drop. The Crusader formula's availability in Forever needs verification.",
     },
     {
         id = "elwynn-copper", name = "Copper at Fargodeep Mine", kind = "gather",
@@ -444,7 +449,7 @@ A.routes = {
         source = "Classic Era locations (ItemTree). Assumes 1–2 Silverleaf per successful gather. Estimated pace.",
     },
     {
-        id = "elwynn-boar-skin", name = "Light Leather from Boars Near Goldshire", kind = "gather",
+        id = "elwynn-boar-skin", name = "Light Leather from Boars Near Goldshire", kind = "gather", targetId = 113,
         killLoot = {
             { id = 769, chance = 0.758, qty = 1 }, -- Chunk of Boar Meat
             { id = 3171, chance = 0.273, qty = 1 }, -- Broken Boar Tusk
@@ -462,7 +467,7 @@ A.routes = {
         source = "Skinning loot confirmed in Forever (ItemTree). Classic Era drop rates (ItemTree). Estimated pace.",
     },
     {
-        id = "barrens-strider-skin", name = "Light Leather from Greater Plainstriders", kind = "gather",
+        id = "barrens-strider-skin", name = "Light Leather from Greater Plainstriders", kind = "gather", targetId = 3244,
         killLoot = {
             { id = 5469, chance = 0.415, qty = 1 }, -- Strider Meat
             { id = 4775, chance = 0.104, qty = 1 }, -- Cracked Bill
@@ -537,7 +542,7 @@ A.routes = {
         source = "Forever Drop Rate (Tin Vein, 519 successful gathers across several zones). Estimated pace.",
     },
     {
-        id = "wetlands-crocolisk-skin", name = "Light and Medium Leather from Crocolisks", kind = "gather",
+        id = "wetlands-crocolisk-skin", name = "Light and Medium Leather from Crocolisks", kind = "gather", targetId = 1400,
         campKey = "wetlands-crocolisk", killLoot = wetlandCrocoliskLoot,
         min = 24, mobLow = 23, mobHigh = 24, skill = 393, rank = 120, pace = 47,
         place = "Wetlands · northern river bends below Dun Modr",
@@ -581,7 +586,7 @@ A.routes = {
         source = "Locations and loot from Forever Drop Rate (Iron Deposit). Drop rates span several zones. Estimated pace.",
     },
     {
-        id = "stranglethorn-tiger-skin", name = "Medium Leather from Young Tigers", kind = "gather",
+        id = "stranglethorn-tiger-skin", name = "Medium Leather from Young Tigers", kind = "gather", targetId = 681,
         killLoot = {
             { id = 12202, chance = 0.586, qty = 1 }, -- Tiger Meat
             { id = 1686, chance = 0.395, qty = 1 }, -- Bristly Whisker
@@ -613,7 +618,7 @@ A.routes = {
         source = "Classic Era locations (ItemTree). Assumes 1–2 Goldthorn per successful gather. Estimated pace.",
     },
     {
-        id = "swamp-jaguar-skin", name = "Heavy Leather from Swamp Jaguars", kind = "gather",
+        id = "swamp-jaguar-skin", name = "Heavy Leather from Swamp Jaguars", kind = "gather", targetId = 767,
         killLoot = {
             { id = 1688, chance = 0.639, qty = 1 }, -- Long Soft Tail
             { id = 1686, chance = 0.178, qty = 1 }, -- Bristly Whisker
@@ -706,7 +711,7 @@ A.routes = {
         source = "Classic Era locations (ItemTree). Assumes 1–2 Icecap per successful gather. Estimated pace.",
     },
     {
-        id = "epl-bat-skin", name = "Rugged Leather from Plaguebats", kind = "gather",
+        id = "epl-bat-skin", name = "Rugged Leather from Plaguebats", kind = "gather", targetId = 8600,
         campKey = "epl-bats", killLoot = plaguebatLoot,
         min = 55, mobLow = 53, mobHigh = 55, skill = 393, rank = 275, pace = 52,
         place = "Eastern Plaguelands · southern edge east of the Thondroril River crossing",
@@ -722,3 +727,8 @@ A.routes = {
         source = "Regular and skinning drop rates use a Classic Era model (ItemTree). The pace includes killing, looting, and skinning.",
     },
 }
+
+A.skinningRoutes = {}
+for _, route in ipairs(A.routes) do
+    if route.killLoot then A.skinningRoutes[route.targetId] = route end
+end

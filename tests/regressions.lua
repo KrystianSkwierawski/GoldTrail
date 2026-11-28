@@ -26,7 +26,7 @@ GoldTrailCharDB = {vendorOnly = true, recipes = {[171] = recipes}, camps = {
     ["mob-8600-139"] = {count = 2, minutes = 10},
     ["epl-bats"] = {count = 5, minutes = 10},
 }}
-for _, module in ipairs({"Routes", "FarmSpots", "MobCatalog", "Character", "Market", "Ranking", "FarmMap", "Main"}) do
+for _, module in ipairs({"Routes", "FarmSpots", "MobEvidence", "MobLocations", "MobCatalog", "Character", "Market", "Ranking", "FarmMap", "Main"}) do
     assert(loadfile("src/" .. module .. ".lua"))("GoldTrail", A)
 end
 local profile = {level = 60, faction = "Alliance", skillsReady = true, skills = {
@@ -88,13 +88,15 @@ missing[14047] = nil
 
 local skin = "wetlands-crocolisk-skin"
 local killLoot, skinLoot = (0.594 + 0.551) * 100, (0.507 + 0.419 + 0.049 + 0.024) * 100
-near(row(skin).value, 47 * (killLoot + skinLoot))
+assert(row(skin).label == "Measure mob availability")
 A.selectedFarm = row(skin)
 slash("camp 4 10")
 near(row(skin).value, 24 * (killLoot + skinLoot))
 near(row("wetlands-crocolisk").value, 24 * killLoot)
 missing[3667] = true
-assert(row(skin).value == nil)
+assert(row(skin).partial and row("wetlands-crocolisk").partial)
+near(row(skin).value, 24 * (0.551 * 100 + skinLoot))
+near(row("wetlands-crocolisk").value, 24 * 0.551 * 100)
 missing[3667] = nil
 local sharedCampKeys = {}
 for _, campKey in pairs(A.sharedFarmCamps) do sharedCampKeys[campKey] = true end
@@ -123,13 +125,11 @@ assert(A.FarmSettings(skinRow) == 0)
 near(row(skin).value, 0)
 near(row("wetlands-crocolisk").value, 19.2 * killLoot)
 assert(A.SaveFarmSettings(skinRow, "", "", ""))
-near(row(skin).value, 47 * (killLoot + skinLoot))
-near(row("wetlands-crocolisk").value, 57 * killLoot)
+assert(row(skin).label == "Measure mob availability" and row("wetlands-crocolisk").label == "Measure mob availability")
 assert(A.SaveFarmSettings(skinRow, "30", "4", "10"))
 assert(A.SaveFarmSettings(row(spellbinder), "20", "", ""))
 A.ResetFarmSettings()
-near(row(skin).value, 47 * (killLoot + skinLoot))
-near(row("wetlands-crocolisk").value, 57 * killLoot)
+assert(row(skin).label == "Measure mob availability" and row("wetlands-crocolisk").label == "Measure mob availability")
 assert(row(spellbinder).value == nil)
 assert(GoldTrailCharDB.recipes[171] == recipes)
 
@@ -297,7 +297,9 @@ LibQuestieDB = {
     },
     Support = {Get = function(name)
         if name == "ZoneDB" then return zoneDB end
-        if name == "QuestieClassicItemDrops" then return {wowheadData = {[9003] = {[101001] = 25}}} end
+        if name == "QuestieClassicItemDrops" then
+            return {wowheadData = {[9003] = {[101001] = 25, [1400] = 10}, [9006] = {[1400] = 25}}}
+        end
     end},
 }
 Enum = {UIMapType = {Zone = 3}}
@@ -310,12 +312,17 @@ A.mobLoot = {[101000] = {source = "Test observations", outputs = {
     {id = 9001, chance = 0.5, qty = 2, sample = 40}, {id = 9002, chance = 0.2, qty = 1},
     {id = 9004, chance = 0.8, qty = 1, perLootWindow = true, source = "Test conditionnel"},
     {id = 9005, chance = 0.05, qty = 1, perLootWindow = true, source = "Test conditionnel"},
-}}, [101005] = {outputs = {
+}}, [1400] = {trials = {kills = 100, opened = 100, lootable = 100},
+    coin = {chance = 0.5, qty = 20, drops = 50, source = "Test coin"},
+    outputs = {{id = 3667, chance = 0.4, qty = 2, drops = 40, source = "Test Forever"},
+        {id = 9007, chance = 0.25, qty = 1, perLootWindow = true}},
+}, [101005] = {outputs = {
     {id = 9005, chance = 0.05, qty = 1, perLootWindow = true, source = "Test conditionnel"},
 }}}
 A.mobClassicLoot = {[1400] = "9003/50/1", [4494] = "9003/20/1", [7132] = "9003/10/1",
     [101000] = "9001/90/1 9004/10/1", [101006] = "9004/90/1"}
 A.mobClassicLootSource = "Test Classic"
+A.mobClassicPopulation = {[101000] = {12, 300}, [101001] = {8, 300}, [1400] = {10, 300}}
 profile.level, profile.faction = 20, "Horde"
 local function mobRows()
     local _, ranked = A.Rank()
@@ -327,7 +334,9 @@ local mobs = mobRows()
 local foreign = assert(mobs["mob-101000-12"])
 assert(foreign.subtitle:find("opposing faction territory", 1, true))
 assert(A.FarmSpot(foreign).map == 1429)
-near(foreign.value, 14 * 130)
+-- Two local positions, a 300-second respawn and a level-adjusted combat ceiling of 27.
+local supplyRate = 2 * 3600 / (300 + 3600 / 27)
+near(foreign.value, supplyRate * 130)
 local details = table.concat(foreign.loadDetails(), "\n")
 assert(details:find("40 loot windows", 1, true))
 assert(details:find("Test observations", 1, true))
@@ -347,7 +356,7 @@ assert(not mobs["elwynn-bandit"])
 missing[9002] = true
 foreign = mobRows()["mob-101000-12"]
 assert(foreign.partial)
-near(foreign.value, 14 * 110)
+near(foreign.value, supplyRate * 110)
 missing[9002] = nil
 slash("level 2")
 mobs = mobRows()
@@ -356,24 +365,51 @@ profile.level = 23
 mobs = mobRows()
 assert(mobs["mob-101000-12"] and mobs["mob-101002-12"])
 profile.level = 24
-local dynamicCrocolisk = row("mob-1400-11")
+local hunt = "mob-1400-11"
+local dynamicCrocolisk = row(hunt)
 assert(dynamicCrocolisk.campKey == row(skin).campKey)
 assert(A.FarmSpot(dynamicCrocolisk).points == A.FarmSpot(row(skin)).points)
 A.selectedFarm = dynamicCrocolisk
 slash("camp 4 10")
-near(row("mob-1400-11").value, 24 * 50)
-near(row(skin).value, 24 * (killLoot + skinLoot))
+local regularLoot = 80 + 50 + 25 + 55.1 + 10 -- Forever, VMaNGOS, Questie, ItemTree and coin.
+near(row(hunt).value, 24 * regularLoot)
+near(row(skin).value, 24 * (regularLoot + skinLoot))
+local skinDetails = table.concat(row(skin).loadDetails(), "\n")
+assert(skinDetails:find("Test Forever", 1, true) and skinDetails:find("Test coin", 1, true))
+assert(skinDetails:find("25.00% in opened loot windows", 1, true))
+missing[3667] = true
+assert(row(hunt).partial and row(skin).partial)
+near(row(hunt).value, 24 * (regularLoot - 80))
+near(row(skin).value, 24 * (regularLoot - 80 + skinLoot))
+missing[3667] = nil
 assert(not mobRows()["wetlands-crocolisk"])
 A.selectedFarm = row(skin)
 slash("camp 2 10")
-near(row("mob-1400-11").value, 12 * 50)
+near(row(hunt).value, 12 * regularLoot)
 slash("camp auto")
-near(row("mob-1400-11").value, 32 * 50)
+near(row(hunt).value, 20 * regularLoot)
+local skinRate = 2 * 3600 / (300 + 3600 / 47)
+near(row(skin).value, skinRate * (regularLoot + skinLoot))
+profile.level = 60
+assert(not mobRows()[hunt])
+local highLevelSkin = row(skin)
+assert(highLevelSkin.paceSource == "estimate")
+near(highLevelSkin.value, skinRate * (regularLoot + skinLoot))
+
+local observed = A.mobLoot
+A.mobLoot, A.mobLootResets = {}, {[1400] = "2026-11-25"}
+local resetSkin = row(skin)
+assert(resetSkin.partial)
+near(resetSkin.value, skinRate * skinLoot)
+local resetDetails = table.concat(resetSkin.loadDetails(), "\n")
+assert(resetDetails:find("No per-kill item rates", 1, true) and resetDetails:find("Forever loot changed on", 1, true))
+A.mobLoot, A.mobLootResets = observed, nil
 profile.level = 8
 A.charDB.pace = {["elwynn-bandit"] = 30}
 local legacy = assert(mobRows()["elwynn-bandit"])
-assert(legacy.subtitle:find("measured rate", 1, true))
-near(legacy.value, 30 * 0.318 * 1.5 * 100)
+assert(legacy.subtitle:find("your measured pace", 1, true))
+assert(legacy.value == nil and legacy.label == "No per-kill drop rate")
+assert(A.charDB.pace["elwynn-bandit"] == 30)
 
 profile.level = 55
 mobs = mobRows()
