@@ -6,9 +6,10 @@ Getting started
    _forever_\Interface\AddOns. Launch WoW Forever and check that Gold Trail,
    QuestieDB for Forever, and Auctionator are enabled under AddOns on the
    character selection screen.
-2. Log in and open each of your crafting profession windows. Wait for
-   recipes and item data to load. Gold Trail remembers known recipes
-   for each character.
+2. Log in and open each of your crafting profession windows to refresh
+   the recipes and cooldowns the game reports for your character.
+   Enable SkillUp Forever for the wider WoW Forever catalog, including
+   recipes from professions you have yet to train.
 3. At an auctioneer, open Auctionator and click Full Scan. Gold Trail
    uses the latest quotes in subsequent sessions. Visit a vendor who
    sells materials for your profession, such as a thread vendor for
@@ -104,19 +105,55 @@ Choosing a method
   the assumed sell-through rate. Each quote shows its age. The estimate
   includes quotes up to seven days old. Auction proceeds may arrive
   after farming ends. Lost deposits and relisting reduce actual profit.
-• Crafting shows known recipes whose main reagents and output quantity
-  are available. It lists sale proceeds, material costs, profit per
-  craft, and cash needed to buy materials. Materials already in your bags
+• Crafting ranks learned and unlearned recipes with usable ingredient
+  and output data. Potential profit applies once you meet the displayed
+  requirements. Unmet requirements appear in red. Open a recipe's
+  details to see how to learn it and where to look if a source is unknown.
+  In the Crafting tab, combine the profession, ownership and skill
+  requirements menus. A recipe you have yet to learn can still match
+  “Skill requirements met” if your rank and specialization qualify.
+  Choose “Any skill requirements” to include recipes with unconfirmed
+  requirements. Details identify ranks observed at a Forever trainer
+  and label SkillUp estimates. Use “Copy link” in the details, choose
+  an address, then press Ctrl+C.
+  The estimate includes materials. Training and pattern purchases are
+  separate costs. Materials already in your bags
   are valued at replacement cost. The auction estimate assumes the
   required quantity is available at the quoted price. Check stack
   sizes before buying. Enchanting without a tradable output is a service
   that you price separately with the customer.
 • The combined ranking compares one hour of farming with one crafting
   batch. A batch defaults to five crafts. Available gold, bag contents,
-  and recipe cooldowns can reduce the batch size. For variable output,
-  the estimate uses the minimum number of items. When you see “Check
+  and recipe cooldowns can reduce the batch size. A recipe with a
+  known cooldown, such as Mooncloth at 95 hours, is priced one craft
+  at a time. For variable output, the estimate uses the minimum when
+  available and labels averages from the catalog. When you see “Check
   cooldown,” reopen the profession window. The ranking resumes pricing
   when the game confirms that the recipe is available.
+• Crafting details show market activity for the product. Search for it at
+  the auction house to observe listings and open the mailbox to check
+  your own loaded sale invoices. With an imported market snapshot, the
+  details also show the number of listings and units on that market,
+  units newly listed and estimated sold over 24 hours, and the hours
+  covered by the estimates. In market mode, the break-even percentage
+  tells you how much of the output must sell at the quoted AH price to
+  cover materials before deposits.
+
+Updating crafting market data
+
+Choose your region, ruleset, and auction house at
+https://auctionhouse.tk.gg/data/. The example key eu-2-111 is EU Normal
+Alliance. With Node.js 18 or newer, run this from the Gold Trail repository
+and replace the key and addon directory for your installation.
+
+node tools/sync-auction-market.cjs --market eu-2-111 --addon-dir "C:\Games\World of Warcraft\_forever_\Interface\AddOns\GoldTrail"
+
+Enter /reload to read the imported snapshot. The tool requests one snapshot
+per run. Refresh at most once an hour per market. The site estimates sales
+by comparing Blizzard's hourly listings and can miss sales between
+snapshots. A missing product or missing coverage leaves demand unknown.
+Open “Copy link” in the recipe's details to copy the selected market's
+item page for more history.
 
 Slash commands
 
