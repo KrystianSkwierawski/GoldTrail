@@ -31,17 +31,22 @@ assert(A.GetRecipes(profile)[1] == recipe)
 
 primary = nil
 profile = A.GetProfile()
-assert(not profile.skillsReady)
+assert(profile.professionsReady and not profile.skillsReady)
 assert(#A.GetRecipes(profile) == 0)
 assert(A.charDB.recipes[alchemy] == saved)
 assert(A.charDB.professionRanks[alchemy] == 50)
 
 poisons = true
 profile = A.GetProfile()
-assert(profile.skills[40] and not profile.skillsReady)
+assert(profile.skills[40] and profile.professionsReady and not profile.skillsReady)
 assert(#A.GetRecipes(profile) == 0)
 assert(A.charDB.recipes[alchemy] == saved)
 assert(A.charDB.professionRanks[alchemy] == 50)
+
+local getNumSkillLines = C_SkillInfo.GetNumSkillLines
+C_SkillInfo.GetNumSkillLines = function() return 0 end
+assert(not A.GetProfile().professionsReady)
+C_SkillInfo.GetNumSkillLines = getNumSkillLines
 
 primary = alchemy
 assert(A.GetRecipes()[1] == recipe)

@@ -42,7 +42,7 @@ LibQuestieDB = {Support = {Get = function(name) if name == "ZoneDB" then return 
 Enum = {UIMapType = {Zone = 3}}
 C_Map = {GetMapInfo = function(map) return {mapType = 3, name = map == 1441 and "Thousand Needles" or "Desolace"} end}
 C_Item = {GetItemInfo = function(id)
-    return "Item " .. id, nil, nil, nil, nil, nil, nil, nil, nil, nil, id == 7069 and 100000 or 100, nil, nil, 0
+    return "Item " .. id, nil, nil, nil, nil, nil, nil, nil, nil, nil, id == 7069 and 100000 or 100, 7, nil, 0
 end}
 A.charDB = {mobBuffer = 4, sellThrough = 70, vendorOnly = true}
 A.GetProfile = function() return {level = 35, faction = "Horde", skills = {}} end

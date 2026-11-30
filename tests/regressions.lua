@@ -12,7 +12,7 @@ GetMoney = function() return 10000 end
 GetServerTime = function() return now end
 C_Item = {GetItemInfo = function(id)
     if missing[id] then return end
-    return "item " .. id, "item:" .. id, nil, nil, nil, nil, nil, nil, nil, nil, 100, nil, nil, 0
+    return "item " .. id, "item:" .. id, nil, nil, nil, nil, nil, nil, nil, nil, 100, 7, nil, 0
 end}
 ProfessionsFrame = {IsShown = function() return professionOpen end}
 local function recipe(id, hasCooldown)
@@ -26,7 +26,8 @@ GoldTrailCharDB = {vendorOnly = true, recipes = {[171] = recipes}, camps = {
     ["mob-8600-139"] = {count = 2, minutes = 10},
     ["epl-bats"] = {count = 5, minutes = 10},
 }}
-for _, module in ipairs({"Routes", "FarmSpots", "MobEvidence", "MobLocations", "MobCatalog", "Character", "Market", "Ranking", "FarmMap", "Main"}) do
+for _, module in ipairs({"Routes", "FarmSpots", "MobEvidence", "MobLocations", "MobCatalog", "RecipeSources",
+        "RecipeCatalogMetadata", "RecipeCatalog", "Character", "Market", "AuctionEvidence", "Ranking", "FarmMap", "Main"}) do
     assert(loadfile("src/" .. module .. ".lua"))("GoldTrail", A)
 end
 local profile = {level = 60, faction = "Alliance", skillsReady = true, skills = {
@@ -51,8 +52,105 @@ fire("ADDON_LOADED", "GoldTrail")
 assert(A.charDB.camps["wetlands-crocolisk"].count == 3 and not A.charDB.camps["mob-1400-11"])
 assert(A.charDB.camps["epl-bats"].count == 5 and not A.charDB.camps["mob-8600-139"])
 A.ResetFarmSettings()
+local catalogUpdates
+SkillUpForever = {API = {Subscribe = function(callback) catalogUpdates = callback end}}
+local sourceUpdates, marketUpdates, marketItem = 0, 0, nil
+A.RefreshCraftDetails = function(sources, id)
+    if sources then sourceUpdates = sourceUpdates + 1
+    else marketUpdates, marketItem = marketUpdates + 1, id end
+end
 fire("PLAYER_LOGIN")
 flush()
+assert(catalogUpdates)
+catalogUpdates({shopping = true})
+assert(sourceUpdates == 0 and #timers == 0)
+catalogUpdates({professions = true, shopping = true})
+assert(sourceUpdates == 1 and #timers == 0)
+SkillUpForever.API.Recipes = function() return nil, "loading" end
+A.GetCatalogRecipes()
+SkillUpForever.API.Recipes = function() return {18560} end
+catalogUpdates({professions = true, shopping = true})
+assert(sourceUpdates == 2 and #timers == 1)
+A.GetCatalogRecipes()
+flush()
+fire("TRAINER_SHOW")
+fire("TRAINER_UPDATE")
+fire("TRAINER_CLOSED")
+assert(#timers == 1)
+flush()
+
+do
+    C_AuctionHouse = {GetCommoditySearchResultsQuantity = function() return 7 end}
+    fire("AUCTION_HOUSE_SHOW")
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+    assert(marketUpdates == 1 and marketItem == 2589 and #timers == 0)
+    fire("AUCTION_HOUSE_CLOSED")
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+    assert(marketUpdates == 1 and #timers == 0)
+    GetInboxNumItems = function() return 0 end
+    GetInboxInvoiceInfo = noOp
+    fire("MAIL_SHOW")
+    fire("MAIL_INBOX_UPDATE")
+    fire("MAIL_CLOSED")
+    assert(marketUpdates == 2 and marketItem == nil and #timers == 0)
+    C_AuctionHouse, GetInboxNumItems, GetInboxInvoiceInfo = nil, nil, nil
+end
+
+-- Item metadata can briefly disappear again before the queued ranking refresh.
+do
+    local id, failedID, lateID = 999999, 999998, 999997
+    local requests, renders, auction = {}, 0, 500
+    local originalRender = A.Render
+    C_Item.RequestLoadItemDataByID = function(requested)
+        requests[requested] = (requests[requested] or 0) + 1
+    end
+    Auctionator = {API = {v1 = {
+        GetAuctionPriceByItemID = function() return auction end,
+        GetAuctionAgeByItemID = function() return 0 end,
+    }}}
+    missing[id] = true
+    assert(A.Quote({}, id).sell == nil)
+    fire("GET_ITEM_INFO_RECEIVED", id, true)
+    fire("ITEM_DATA_LOAD_RESULT", id, true)
+    assert(#timers == 1 and A.Quote({}, id).sell == nil and requests[id] == 1)
+    missing[id] = nil
+    table.remove(timers, 1)()
+    missing[id] = true
+    assert(#timers == 1)
+    A.Render = function()
+        renders = renders + 1
+        local quote = A.Quote({}, id)
+        assert(quote.name == "item " .. id and quote.sell == 100 and quote.auction == 500)
+    end
+    flush()
+    fire("GET_ITEM_INFO_RECEIVED", id, true)
+    assert(#timers == 0 and renders == 1 and requests[id] == 1)
+    missing[failedID] = true
+    assert(A.Quote({}, failedID).sell == nil)
+    fire("ITEM_DATA_LOAD_RESULT", failedID, false)
+    assert(#timers == 0 and A.Quote({}, failedID).sell == nil and requests[failedID] == 2)
+    fire("GET_ITEM_INFO_RECEIVED", failedID, false)
+    missing[failedID] = nil
+    fire("ITEM_DATA_LOAD_RESULT", failedID, true)
+    flush()
+    assert(renders == 2 and A.Quote({}, failedID).sell == 100)
+
+    missing[lateID] = true
+    assert(A.Quote({}, lateID).sell == nil)
+    fire("ITEM_DATA_LOAD_RESULT", lateID, true)
+    for _ = 1, 5 do if #timers > 0 then table.remove(timers, 1)() end end
+    assert(#timers == 0 and renders == 2 and requests[lateID] == 1)
+    fire("GET_ITEM_INFO_RECEIVED", lateID, true)
+    assert(#timers == 0)
+    missing[lateID] = nil
+    fire("GET_ITEM_INFO_RECEIVED", lateID, true)
+    flush()
+    assert(renders == 3 and A.Quote({}, lateID).sell == 100)
+    auction = 700
+    assert(A.Quote({}, id).auction == 700)
+    A.Render, Auctionator, C_Item.RequestLoadItemDataByID = originalRender, nil, nil
+    missing[id] = nil
+end
 
 local spellbinder = "wpl-crusader"
 A.selectedFarm = row(spellbinder)
@@ -94,9 +192,9 @@ slash("camp 4 10")
 near(row(skin).value, 24 * (killLoot + skinLoot))
 near(row("wetlands-crocolisk").value, 24 * killLoot)
 missing[3667] = true
-assert(row(skin).partial and row("wetlands-crocolisk").partial)
-near(row(skin).value, 24 * (0.551 * 100 + skinLoot))
-near(row("wetlands-crocolisk").value, 24 * 0.551 * 100)
+assert(not row(skin).partial and not row("wetlands-crocolisk").partial)
+near(row(skin).value, 24 * (killLoot + skinLoot))
+near(row("wetlands-crocolisk").value, 24 * killLoot)
 missing[3667] = nil
 local sharedCampKeys = {}
 for _, campKey in pairs(A.sharedFarmCamps) do sharedCampKeys[campKey] = true end
@@ -269,6 +367,180 @@ assert(recipes[503].cooldownNeedsCheck and row("craft-503").value == nil)
 now = now + 3601
 near(row("craft-501").value, 100)
 
+-- A recipe from a profession the character has never trained can be priced before opening its window.
+local mooncloth, felcloth = 18560, 14256
+A.charDB.merchants[felcloth] = {where = "Test vendor", unit = 10}
+local candidate = row("craft-" .. mooncloth)
+near(candidate.value, 80)
+assert(candidate.potential and candidate.subtitle:find("Profession required", 1, true))
+assert(candidate.professionID == 197 and candidate.professionOwned == false and candidate.professionRequirementsMet == false)
+profile.skillsReady = false
+local loading = row("craft-" .. mooncloth)
+assert(loading.professionOwned == nil and loading.professionRequirementsMet == nil)
+profile.skillsReady = true
+local description = table.concat(candidate.loadDetails(), "\n")
+assert(description:find("|cffff6666Tailoring untrained · requires 230|r", 1, true))
+assert(description:find("one craft every 95 h", 1, true) and description:find("Qia in Everlook", 1, true))
+
+-- The live scan keeps unlearned recipes and replaces the catalog schematic when available.
+local learned, missingSchematic, atMoonwell, recraft = false, false, false, false
+local hasSpecialization = true
+profile.skills[197] = {name = "Tailoring", rank = 225, max = 300}
+Enum = {CraftingReagentType = {Basic = 0}, RecipeRequirementType = {SpellFocus = 0}}
+C_TradeSkillUI.GetBaseProfessionInfo = function() return {professionID = 197} end
+C_TradeSkillUI.GetAllRecipeIDs = function() return {mooncloth, 505} end
+C_TradeSkillUI.GetRecipeInfo = function(id)
+    return {name = id == mooncloth and "Mooncloth" or "Native recipe", learned = id == mooncloth and learned, hasCooldown = id == mooncloth}
+end
+C_TradeSkillUI.GetRecipeSchematic = function(id)
+    if not missingSchematic then
+        return {outputItemID = id == mooncloth and 14342 or 19500, quantityMin = 1, isRecraft = recraft and id == mooncloth,
+            reagentSlotSchematics = {{reagentType = 0, quantityRequired = 2, reagents = {{itemID = felcloth}}}}}
+    end
+end
+C_TradeSkillUI.GetRecipeRequirements = function(id)
+    return id == mooncloth and {{type = 0, name = "Moonwell", met = atMoonwell},
+        {type = 3, name = "Sample specialization", met = hasSpecialization}} or {}
+end
+C_TradeSkillUI.GetRecipeSourceText = function(id)
+    if id == 505 then return "Train with a tailor in Test City." end
+end
+professionOpen = true
+missing[19500] = true
+assert(A.ScanRecipes())
+assert(not A.IsCachedRecipe(mooncloth))
+candidate = row("craft-" .. mooncloth)
+assert(candidate.professionOwned and candidate.professionRequirementsMet == false)
+description = table.concat(candidate.loadDetails(), "\n")
+assert(description:find("|cffff6666Tailoring 225/300 · requires 230|r", 1, true))
+assert(description:find("|cffff6666Station or location — Moonwell|r", 1, true))
+for _, craft in ipairs(A.GetRecipes()) do assert(craft.id ~= 505) end
+fire("ITEM_DATA_LOAD_RESULT", 19500, true)
+fire("GET_ITEM_INFO_RECEIVED", 19500, true)
+assert(#timers == 1)
+missing[19500] = nil
+table.remove(timers, 1)()
+missing[19500] = true
+flush()
+assert(table.concat(row("craft-505").loadDetails()):find("Train with a tailor in Test City.", 1, true))
+assert(row("craft-505").professionRequirementsMet == nil)
+missing[19500] = nil
+profile.skills[197].rank = 230
+candidate = row("craft-" .. mooncloth)
+-- Matching the skill requirements is independent of learning the recipe or standing at the Moonwell.
+assert(candidate.potential and candidate.professionRequirementsMet)
+
+-- Learning is reflected even when an item or schematic is temporarily unavailable.
+learned, missingSchematic, atMoonwell = true, true, true
+remaining[mooncloth] = 0
+assert(A.ScanRecipes() and A.IsCachedRecipe(mooncloth))
+candidate = row("craft-" .. mooncloth)
+assert(not candidate.potential and not candidate.loadDetails)
+near(candidate.value, 80)
+missingSchematic = false
+remaining[mooncloth] = 7200
+assert(A.ScanRecipes())
+candidate = row("craft-" .. mooncloth)
+assert(candidate.value == nil and table.concat(candidate.details):find("|cffff6666On cooldown for about 2 h.|r", 1, true))
+assert(candidate.professionRequirementsMet)
+now = now + 7201
+near(row("craft-" .. mooncloth).value, 80)
+
+-- A sampled durable requirement stays red when closing the profession. Location checks are live.
+hasSpecialization, atMoonwell = false, false
+assert(A.ScanRecipes())
+professionOpen = false
+candidate = row("craft-" .. mooncloth)
+assert(candidate.potential and table.concat(candidate.details):find("|cffff6666Requirement — Sample specialization|r", 1, true))
+assert(candidate.professionRequirementsMet == false)
+assert(not table.concat(candidate.details):find("|cffff6666Station or location", 1, true))
+
+-- A catalog record cannot restore a schematic that the live client rejected.
+professionOpen, atMoonwell, hasSpecialization, recraft = true, true, true, true
+assert(A.ScanRecipes())
+for _, craft in ipairs(A.GetRecipes()) do assert(craft.id ~= mooncloth) end
+recraft = false
+remaining[mooncloth] = 0
+assert(A.ScanRecipes())
+near(row("craft-" .. mooncloth).value, 80)
+
+-- With a 5% cut the quoted AH sale nets 190, versus 100 from a vendor.
+-- Materials cost 120, so the minimum profitable share rounds up to 22.3%.
+A.charDB.vendorOnly = false
+A.charDB.merchants[felcloth].unit = 60
+Auctionator = {API = {v1 = {
+    GetAuctionPriceByItemID = function(_, id) if id == 14342 then return 200 end end,
+    GetAuctionAgeByItemID = function() return 0 end,
+}}}
+candidate = row("craft-" .. mooncloth)
+near(candidate.value, 43)
+assert(table.concat(candidate.details):find("sell at least 22.3% of output", 1, true))
+A.charDB.merchants[felcloth].unit = 96
+assert(table.concat(row("craft-" .. mooncloth).details):find("even selling every unit", 1, true))
+A.charDB.merchants[felcloth].unit, A.charDB.vendorOnly, Auctionator = 10, true, nil
+
+-- The spellbook corrects a cached learned flag after the character loses a recipe.
+IsPlayerSpell = function(id) if id == mooncloth then return false end end
+professionOpen = false
+candidate = row("craft-" .. mooncloth)
+assert(candidate.potential and candidate.loadDetails)
+near(candidate.value, 80)
+IsPlayerSpell = nil
+
+professionOpen, profile.skills[197], Enum = false, nil, nil
+
+-- Only SkillUp is installed. Check the skill filter and the text against the same evidence.
+do
+    local originalProvider = SkillUpForever
+    local hammer, bracers, seasonal, newRecipe, estimate = 16973, 9201, 430397, 1987654, 3915
+    local skills = {[hammer] = 164, [bracers] = 165, [seasonal] = 164, [newRecipe] = 164, [estimate] = 197}
+    local ranks = {[hammer] = 255, [bracers] = 155, [newRecipe] = 10, [estimate] = 1}
+    SkillUpForever = {API = {
+        Recipes = function() return {hammer, bracers, seasonal, newRecipe, estimate} end,
+        Recipe = function(id) return {skillLineID = skills[id], output = {itemID = 14342, quantity = 1},
+            reagents = {{itemID = felcloth, quantity = 1}}} end,
+        RecipeRequirement = function(id) return {skill = ranks[id], source = (id == bracers or id == estimate) and "trainer" or "item"} end,
+    }}
+    profile.skills[164] = {name = "Blacksmithing", rank = 255, max = 300}
+    profile.skills[165] = {name = "Leatherworking", rank = 155, max = 300}
+    local master, learnedSeasonal = false, false
+    IsPlayerSpell = function(id)
+        if id == 17040 then return master end
+        if id == seasonal then return learnedSeasonal end
+        return false
+    end
+    assert(row("craft-" .. hammer).professionRequirementsMet == false)
+    master = true
+    assert(row("craft-" .. hammer).professionRequirementsMet)
+    assert(row("craft-" .. newRecipe).professionRequirementsMet == nil)
+    local below = row("craft-" .. bracers)
+    local detail = table.concat(below.loadDetails(), "\n")
+    assert(below.professionRequirementsMet == false and detail:find("requires 160 (Forever trainer)", 1, true))
+    assert(not detail:find("requires 155", 1, true) and table.concat(below.loadDetails(), "\n") == detail)
+    profile.skills[165].rank = 160
+    assert(row("craft-" .. bracers).professionRequirementsMet)
+    assert(table.concat(row("craft-" .. estimate).loadDetails(), "\n"):find("may use Classic Era data", 1, true))
+
+    -- Refresh updated requirements even if the provider and its recipe tables stayed in place.
+    ranks[hammer] = 260
+    A.Refresh(true)
+    assert(row("craft-" .. hammer).professionRequirementsMet == false)
+    ranks[hammer] = 255
+    fire("TRAINER_UPDATE")
+    flush()
+    assert(row("craft-" .. hammer).professionRequirementsMet)
+
+    -- Older profession scans can contain an unlearned seasonal spell. A known live recipe still wins.
+    A.charDB.recipes[164] = {[seasonal] = {id = seasonal, skill = 164, name = "Saved recipe",
+        output = 14342, quantity = 1, learned = false, inputs = {}}}
+    for _, r in ipairs(A.GetRecipes()) do assert(r.id ~= seasonal) end
+    learnedSeasonal = true
+    assert(not row("craft-" .. seasonal).potential)
+    A.charDB.recipes[164] = nil
+    profile.skills[164], profile.skills[165] = nil, nil
+    SkillUpForever, IsPlayerSpell = originalProvider, nil
+end
+
 local npcs = {
     [1400] = {low = 23, high = 24},
     [4494] = {low = 54, high = 55},
@@ -330,6 +602,10 @@ local function mobRows()
     for _, entry in ipairs(ranked) do if entry.kind == "mob" then mobs[entry.id] = entry end end
     return mobs
 end
+missing[9002] = true
+local partialForeign = assert(mobRows()["mob-101000-12"])
+assert(partialForeign.partial)
+missing[9002] = nil
 local mobs = mobRows()
 local foreign = assert(mobs["mob-101000-12"])
 assert(foreign.subtitle:find("opposing faction territory", 1, true))
@@ -355,8 +631,9 @@ assert(not mobs["mob-101006-99"])
 assert(not mobs["elwynn-bandit"])
 missing[9002] = true
 foreign = mobRows()["mob-101000-12"]
-assert(foreign.partial)
-near(foreign.value, supplyRate * 110)
+assert(not foreign.partial)
+near(foreign.value, supplyRate * 130)
+near(partialForeign.value, supplyRate * 110)
 missing[9002] = nil
 slash("level 2")
 mobs = mobRows()
@@ -378,9 +655,8 @@ local skinDetails = table.concat(row(skin).loadDetails(), "\n")
 assert(skinDetails:find("Test Forever", 1, true) and skinDetails:find("Test coin", 1, true))
 assert(skinDetails:find("25.00% in opened loot windows", 1, true))
 missing[3667] = true
-assert(row(hunt).partial and row(skin).partial)
-near(row(hunt).value, 24 * (regularLoot - 80))
-near(row(skin).value, 24 * (regularLoot - 80 + skinLoot))
+near(row(hunt).value, 24 * regularLoot)
+near(row(skin).value, 24 * (regularLoot + skinLoot))
 missing[3667] = nil
 assert(not mobRows()["wetlands-crocolisk"])
 A.selectedFarm = row(skin)
@@ -452,9 +728,23 @@ A.ToggleWindow()
 assert(A.selectedFarm.id == "1")
 table.insert(ranked, table.remove(ranked, 1))
 A.Render()
-assert(A.selectedFarm.id == "1")
-for _, control in ipairs(frames) do
-    if control.label == "<" then control.scripts.OnClick(control) end
+assert(A.selectedFarm.id == "2")
+local function controlWithLabel(label)
+    for _, control in ipairs(frames) do
+        if control.label == label then return control end
+    end
+    error("Missing control " .. label)
 end
+assert(controlWithLabel("61 results  •  page 1/3"))
+local nextPage = controlWithLabel(">")
+nextPage.scripts.OnClick(nextPage)
 assert(A.selectedFarm.id == "32")
+assert(controlWithLabel("61 results  •  page 2/3"))
+ranked[31], ranked[32] = ranked[32], ranked[31]
+A.Render()
+assert(A.selectedFarm.id == "32")
+assert(controlWithLabel("61 results  •  page 2/3"))
+for i = 61, 30, -1 do ranked[i] = nil end
+A.Render()
+assert(controlWithLabel("29 results  •  page 1/1"))
 print("Passed farm settings, maps, dynamic mob ranking, loot pricing, pagination, merchant packs and crafting cooldown regressions.")

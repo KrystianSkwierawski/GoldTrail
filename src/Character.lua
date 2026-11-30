@@ -21,6 +21,10 @@ local missingItem = {}
 local activeScan
 local recipesPerFrame = 24
 
+function A.GetProfessionName(id)
+    return professions[id]
+end
+
 local function PositiveInteger(value)
     return type(value) == "number" and value > 0 and value < math.huge and value % 1 == 0
 end
@@ -76,8 +80,7 @@ local function ReadProfessionBook(skills, names, ...)
             end
         end
     end
-    -- An empty book can mean that its slots are still loading.
-    return complete and next(skills) ~= nil
+    return complete, next(skills) ~= nil
 end
 
 function A.GetProfile()
@@ -87,7 +90,10 @@ function A.GetProfile()
         skills = {},
     }
     local names, liveLines = ProfessionNames()
-    local bookReady = GetProfessions and GetProfessionInfo and ReadProfessionBook(profile.skills, names, GetProfessions())
+    local bookComplete, hasBookEntries
+    if GetProfessions and GetProfessionInfo then
+        bookComplete, hasBookEntries = ReadProfessionBook(profile.skills, names, GetProfessions())
+    end
     local skillInfo = C_SkillInfo
     -- Covers skills that do not have a profession book slot, such as rogue poisons.
     for id, info in pairs(liveLines) do
@@ -97,7 +103,11 @@ function A.GetProfile()
     end
     local skillListReady = skillInfo and skillInfo.GetNumSkillLines and (skillInfo.GetNumSkillLines() or 0) > 0
     local loggedIn = not IsLoggedIn or IsLoggedIn()
-    profile.skillsReady = loggedIn and bookReady and skillListReady or false
+    local dataReady = loggedIn and bookComplete and skillListReady
+    -- A populated skill list allows ownership filtering on characters with no profession-book entries.
+    profile.professionsReady = dataReady and (hasBookEntries or skillInfo.GetSkillLineInfoByID ~= nil) or false
+    -- Keep saved recipes until a nonempty profession book confirms that removal is safe.
+    profile.skillsReady = dataReady and hasBookEntries or false
     return profile
 end
 
@@ -119,33 +129,13 @@ local function SyncKnownProfessions(book, profile)
         local current = profile.skills[skill]
         if not current or (ranks[skill] and current.rank < ranks[skill]) then
             book[skill] = nil
+            if A.charDB.recipeExclusions then A.charDB.recipeExclusions[skill] = nil end
         end
     end
     for skill in pairs(ranks) do
         if not profile.skills[skill] then ranks[skill] = nil end
     end
     for skill, current in pairs(profile.skills) do ranks[skill] = current.rank end
-end
-
-function A.GetRecipes(profile)
-    profile = profile or A.GetProfile()
-    local recipes = {}
-    local book = RecipeBook()
-    if not book then
-        return recipes
-    end
-    SyncKnownProfessions(book, profile)
-    for skill, entries in pairs(book) do
-        if profile.skills[skill] then
-            for _, recipe in pairs(entries) do
-                if not recipe.blocked then
-                    recipes[#recipes + 1] = recipe
-                end
-            end
-        end
-    end
-    table.sort(recipes, function(left, right) return left.id < right.id end)
-    return recipes
 end
 
 local function MatchProfession(info, skills)
@@ -203,29 +193,18 @@ local function ItemSaleType(itemID, scanItems)
     if scanItems[itemID] ~= nil then
         return scanItems[itemID]
     end
-    local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if not getInfo then
-        return
-    end
-    local name, link, _, _, _, _, _, _, _, _, sell, classID, _, bind = getInfo(itemID)
-    if not name or type(bind) ~= "number" or type(classID) ~= "number" then
+    local item = A.ItemMetadata(itemID)
+    if not item then
         scanItems[itemID] = missingItem
         pendingItems[itemID] = true
-        if C_Item and C_Item.RequestLoadItemDataByID then
-            C_Item.RequestLoadItemDataByID(itemID)
-        end
         return
     end
 
-    local bindTypes = Enum and Enum.ItemBind or {}
-    local questClass = Enum and Enum.ItemClass and Enum.ItemClass.Questitem or 12
-    local tradeBind = bind == (bindTypes.None or 0) or bind == (bindTypes.OnEquip or 2) or bind == (bindTypes.OnUse or 3)
-    local accountBound = C_Item and C_Item.IsItemBindToAccountUntilEquip and C_Item.IsItemBindToAccountUntilEquip(link or itemID)
     local sale = false
-    if classID ~= questClass then
-        if tradeBind and not accountBound then
+    if not item.questItem then
+        if item.tradeable then
             sale = "auction"
-        elseif type(sell) == "number" and sell > 0 then
+        elseif item.sell > 0 then
             sale = "vendor"
         end
     end
@@ -280,7 +259,6 @@ end
 
 local function ReadRequirements(api, id)
     local descriptions, seen = {}, {}
-    local blocked = false
     local types = Enum and Enum.RecipeRequirementType or {}
     local requirements = api.GetRecipeRequirements and api.GetRecipeRequirements(id) or {}
     for _, requirement in ipairs(requirements) do
@@ -291,17 +269,16 @@ local function ReadRequirements(api, id)
             prefix = "Station or location"
         else
             prefix = "Requirement"
-            blocked = blocked or requirement.met == false
         end
         if type(requirement.name) == "string" and requirement.name ~= "" then
             local label = prefix .. " — " .. requirement.name
             if not seen[label] then
-                descriptions[#descriptions + 1] = label
+                descriptions[#descriptions + 1] = {label = label, unmet = requirement.met == false, contextual = prefix ~= "Requirement"}
                 seen[label] = true
             end
         end
     end
-    return table.concat(descriptions, ", "), blocked
+    return descriptions
 end
 
 local function Accessible(value)
@@ -406,9 +383,10 @@ function A.IsCachedRecipe(id)
     if not Accessible(id) or not PositiveInteger(id) then return false end
     local book = RecipeBook()
     for _, entries in pairs(book or {}) do
-        if entries[id] then return true end
+        if entries[id] and entries[id].learned ~= false then return true end
     end
-    return activeScan ~= nil and type(activeScan.updates[id]) == "table"
+    local draft = activeScan and activeScan.updates[id]
+    return type(draft) == "table" and draft.learned ~= false
 end
 
 function A.RefreshRecipeCooldowns(craftedIDs, sharedSkills)
@@ -419,6 +397,7 @@ function A.RefreshRecipeCooldowns(craftedIDs, sharedSkills)
     local changed = false
     local function update(recipe, draft, shared)
         local previous = draft or recipe
+        if previous.learned == false then return end
         local id = previous.id
         if not (previous.hasCooldown or previous.cooldownUntil or craftedIDs[id] or shared) then
             return
@@ -500,8 +479,16 @@ local function ReadRecipe(api, id, info, skill, scanItems, previous, now)
     if not inputs then
         return inputs
     end
-    local requirements, blocked = ReadRequirements(api, id)
-    local cooldownUntil, hasCooldown, cooldownUnknown, cooldownNeedsCheck = ReadCooldown(api, id, info, previous, now)
+    local cooldownUntil, hasCooldown, cooldownUnknown, cooldownNeedsCheck
+    if info.learned then
+        cooldownUntil, hasCooldown, cooldownUnknown, cooldownNeedsCheck = ReadCooldown(api, id, info, previous, now)
+    end
+    local conditions = ReadRequirements(api, id)
+    for _, rule in ipairs(conditions) do
+        if rule.contextual then rule.unmet = false end
+    end
+    local base = GetSpellBaseCooldown and Number(GetSpellBaseCooldown(id))
+    local source = not info.learned and api.GetRecipeSourceText and api.GetRecipeSourceText(id)
     return {
         id = id,
         name = info.name,
@@ -509,8 +496,10 @@ local function ReadRecipe(api, id, info, skill, scanItems, previous, now)
         output = output,
         quantity = schematic.quantityMin,
         inputs = inputs,
-        requirements = requirements,
-        blocked = blocked,
+        learned = info.learned,
+        conditions = conditions,
+        source = Accessible(source) and type(source) == "string" and source ~= "" and source or nil,
+        cooldownSeconds = base and base > 0 and base / 1000 or nil,
         cooldownUntil = cooldownUntil,
         hasCooldown = hasCooldown,
         cooldownUnknown = cooldownUnknown,
@@ -521,11 +510,17 @@ end
 
 local function SameRecipe(left, right)
     if not left or left.name ~= right.name or left.output ~= right.output or left.quantity ~= right.quantity
-        or left.requirements ~= right.requirements or left.blocked ~= right.blocked or left.cooldownUntil ~= right.cooldownUntil
+        or left.requirements ~= right.requirements or left.learned ~= right.learned or left.source ~= right.source
+        or left.cooldownUntil ~= right.cooldownUntil or left.cooldownSeconds ~= right.cooldownSeconds
         or left.hasCooldown ~= right.hasCooldown or left.cooldownUnknown ~= right.cooldownUnknown
         or left.cooldownNeedsCheck ~= right.cooldownNeedsCheck
-        or left.vendorOnly ~= right.vendorOnly or #left.inputs ~= #right.inputs then
+        or left.vendorOnly ~= right.vendorOnly or #left.inputs ~= #right.inputs
+        or #(left.conditions or {}) ~= #(right.conditions or {}) then
         return false
+    end
+    for i, rule in ipairs(right.conditions or {}) do
+        local old = left.conditions[i]
+        if old.label ~= rule.label or old.unmet ~= rule.unmet then return false end
     end
     for i, input in ipairs(right.inputs) do
         if input.id ~= left.inputs[i].id or input.qty ~= left.inputs[i].qty then
@@ -550,12 +545,23 @@ local function ScanStep(scan)
         local id = scan.ids[index]
         local info = scan.api.GetRecipeInfo(id)
         if info and type(info.learned) == "boolean" and IsRecipeInProfession(scan.api, id, scan.skill, scan.skills) then
-            -- Missing rows and incomplete data preserve prior observations.
-            if not info.learned then
-                scan.updates[id] = false
-            elseif type(info.name) == "string" and info.name ~= "" then
-                scan.updates[id] = ReadRecipe(scan.api, id, info, scan.skill, scan.items, scan.entries[id], now)
+            local previous = scan.entries[id]
+            local recipe
+            if type(info.name) == "string" and info.name ~= "" then
+                recipe = ReadRecipe(scan.api, id, info, scan.skill, scan.items, previous, now)
             end
+            if recipe == nil and previous and (previous.learned ~= false) ~= info.learned then
+                -- Preserve the schematic while invalidating the previous character state.
+                recipe = {}
+                for key, value in pairs(previous) do recipe[key] = value end
+                recipe.learned = info.learned
+                recipe.cooldownUntil, recipe.cooldownUnknown, recipe.cooldownNeedsCheck = nil, nil, nil
+                if info.learned then
+                    recipe.cooldownUntil, recipe.hasCooldown, recipe.cooldownUnknown, recipe.cooldownNeedsCheck =
+                        ReadCooldown(scan.api, id, info, previous, now)
+                end
+            end
+            scan.updates[id] = recipe
         end
     end
     scan.index = last + 1
@@ -575,13 +581,20 @@ local function ScanStep(scan)
         return false, "loading"
     end
     local changed = false
+    A.charDB.recipeExclusions = A.charDB.recipeExclusions or {}
+    local exclusions = A.charDB.recipeExclusions[scan.skill] or {}
+    A.charDB.recipeExclusions[scan.skill] = exclusions
     for id, recipe in pairs(scan.updates) do
         if recipe == false then
+            if not exclusions[id] then exclusions[id], changed = true, true end
             if scan.entries[id] then
                 scan.entries[id], changed = nil, true
             end
-        elseif not SameRecipe(scan.entries[id], recipe) then
-            scan.entries[id], changed = recipe, true
+        else
+            if exclusions[id] then exclusions[id], changed = nil, true end
+            if not SameRecipe(scan.entries[id], recipe) then
+                scan.entries[id], changed = recipe, true
+            end
         end
     end
     scan.book[scan.skill] = scan.entries
@@ -597,6 +610,97 @@ local function ScanStep(scan)
         end)
     end
     return changed, next(pendingItems) and "items" or "ready"
+end
+
+function A.GetRecipes(profile)
+    profile = profile or A.GetProfile()
+    local book = RecipeBook()
+    if not book then return {} end
+    SyncKnownProfessions(book, profile)
+    local recipes, included = {}, {}
+    local catalog = A.GetCatalogRecipes and A.GetCatalogRecipes() or {}
+    local api = C_TradeSkillUI
+    local liveSkill = ActiveProfession(api, profile.skills)
+    local now = GetServerTime and GetServerTime()
+    local function verifyCooldown(recipe)
+        if recipe.cooldownSeconds and now then
+            local remaining, _, charges, maximum
+            if liveSkill == recipe.skill and api.GetRecipeCooldown then
+                remaining, _, charges, maximum = api.GetRecipeCooldown(recipe.id)
+                remaining, charges, maximum = Number(remaining), Number(charges), Number(maximum)
+            end
+            if charges and charges > 0 then return end
+            if maximum and maximum > 0 and charges ~= 0 then remaining = nil end
+            if not remaining then remaining = ReadSpellCooldown(recipe.id) end
+            recipe.cooldownUntil = remaining and CooldownExpiry(remaining, nil, now)
+            recipe.cooldownNeedsCheck = not remaining
+        end
+    end
+    for skill, entries in pairs(book) do
+        if profile.skills[skill] then
+            for id, recipe in pairs(entries) do
+                local reference = catalog[id]
+                local known = A.KnowsSpell(id)
+                local stateChanged = known ~= nil and known ~= (recipe.learned ~= false)
+                local specialization, specializationName, specializationUnknown
+                if reference then
+                    specialization, specializationName, specializationUnknown =
+                        reference.specialization, reference.specializationName, reference.specializationUnknown
+                elseif A.GetRecipeSpecialization then
+                    specialization, specializationName, specializationUnknown = A.GetRecipeSpecialization(id, skill)
+                end
+                if reference or stateChanged or specialization or specializationUnknown then
+                    recipe = setmetatable({}, {__index = recipe})
+                    recipe.specialization, recipe.specializationName = specialization, specializationName
+                    recipe.specializationUnknown = specializationUnknown
+                end
+                if reference then
+                    recipe.requiredRank, recipe.rankReference = reference.requiredRank, reference.rankReference
+                    recipe.cooldownSeconds = reference.cooldownSeconds or recipe.cooldownSeconds
+                    recipe.station = reference.station
+                end
+                if stateChanged then
+                    recipe.learned = known
+                    if known then
+                        verifyCooldown(recipe)
+                    else
+                        recipe.cooldownUntil, recipe.cooldownUnknown, recipe.cooldownNeedsCheck = false, false, false
+                    end
+                end
+                if recipe.learned ~= false or not A.IsSeasonalRecipe or not A.IsSeasonalRecipe(id, skill) then
+                    recipes[#recipes + 1] = recipe
+                end
+                included[id] = true
+            end
+        end
+    end
+    for id, reference in pairs(catalog) do
+        local excluded = A.charDB.recipeExclusions and A.charDB.recipeExclusions[reference.skill]
+        if not included[id] and not (excluded and excluded[id]) then
+            local recipe = setmetatable({catalogOnly = true}, {__index = reference})
+            local owned = profile.skills[recipe.skill] ~= nil
+            local known = owned and A.KnowsSpell(id)
+            recipe.learned = not not known
+            recipe.learningUnconfirmed = owned and known == nil
+            if known then verifyCooldown(recipe) end
+            recipes[#recipes + 1] = recipe
+        end
+    end
+    table.sort(recipes, function(left, right) return left.id < right.id end)
+    -- Proximity and bag contents can change after a scan. Read these conditions only in the active profession.
+    local function liveRequirements(recipe)
+        if recipe.skill == liveSkill then return ReadRequirements(api, recipe.id) end
+    end
+    return recipes, liveSkill and liveRequirements or nil
+end
+
+function A.KnowsSpell(id)
+    local known = IsPlayerSpell and IsPlayerSpell(id)
+    if Accessible(known) and type(known) == "boolean" then return known end
+    if C_SpellBook and C_SpellBook.IsSpellKnown then
+        known = C_SpellBook.IsSpellKnown(id)
+        if Accessible(known) and type(known) == "boolean" then return known end
+    end
 end
 
 function A.ScanRecipes(profile)

@@ -3,12 +3,18 @@ local _, A = ...
 local window, listChild, detailChild, profileText, detailText, vendorButton, listScroll, detailScroll
 local mapButton, settingsButton, detailsTitle
 local listTitle, previousPage, nextPage, bufferButton
+local craftFilterBar, listPanel, detailPanel, professionMenu, copyLinksMenu
 local settings, settingsRow
 local filterButtons, rowButtons = {}, {}
 local currentFilter, selectedID = "all", nil
 local currentRows = {}
 local page, pageSize = 1, 30
 local cachedProfile, cachedRows, cachedSummary
+local selectedRow, detailRefreshPending
+local learningRevision = 0
+local craftFilters = {}
+local craftProfessions = {}
+local copyLinks, copyLinksKey, pendingURL
 local draw
 local FONT = "Fonts\\ARIALN.TTF"
 
@@ -36,6 +42,35 @@ local function button(parent, label, width, action)
     b:SetText(label)
     b:SetScript("OnClick", action)
     return b
+end
+
+local function dropdown(parent, width, populate)
+    local menu = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    menu:SetWidth(width)
+    menu:SetupMenu(function(_, root) populate(root) end)
+    return menu
+end
+
+local function resetResults()
+    if settings then settings:Hide() end
+    page, selectedID = 1, nil
+    listScroll:SetVerticalScroll(0)
+    detailScroll:SetVerticalScroll(0)
+    draw()
+end
+
+local function craftOption(root, field, label, value)
+    root:CreateRadio(label, function() return craftFilters[field] == value end, function()
+        craftFilters[field] = value
+        resetResults()
+    end)
+end
+
+local function matchesCraftFilters(row)
+    for field, value in pairs(craftFilters) do
+        if row[field] ~= value then return false end
+    end
+    return true
 end
 
 local function settingsInput(parent, label, x, y, width)
@@ -134,8 +169,31 @@ local function fitWindow()
     end
 end
 
+local function updateCopyLinks(recipeURL, marketURL, paragraphs)
+    local urls, seen = {}, {}
+    local function add(url)
+        if not seen[url] then
+            urls[#urls + 1], seen[url] = url, true
+        end
+    end
+    if recipeURL then add(recipeURL) end
+    if marketURL then add(marketURL) end
+    for _, paragraph in ipairs(paragraphs) do
+        for url in paragraph:gmatch("https?://[^%s|<>]+") do
+            add((url:gsub("[.,)%]]+$", "")))
+        end
+    end
+    local key = table.concat(urls, "\n")
+    if copyLinksKey ~= key then
+        copyLinks, copyLinksKey = urls, key
+        copyLinksMenu:GenerateMenu()
+    end
+    copyLinksMenu:SetShown(#urls > 0)
+end
+
 local function updateDetails(row, summary)
     local paragraphs = {}
+    local marketURL
     if row then
         paragraphs[#paragraphs + 1] = "|cffffd36a" .. (row.name or "") .. "|r"
         if row.subtitle and row.subtitle ~= "" then paragraphs[#paragraphs + 1] = row.subtitle end
@@ -144,20 +202,44 @@ local function updateDetails(row, summary)
             local average = (row.partial and "Priced average" or "Average") .. ": " .. A.Money(row.value)
             paragraphs[#paragraphs + 1] = label .. ": " .. A.Money(row.score) .. "  ·  " .. average .. " / 60 min"
         elseif row.value ~= nil and row.kind ~= "mob" then
-            paragraphs[#paragraphs + 1] = "Estimated value: " .. A.Money(row.value) .. (row.kind == "craft" and " / batch" or " / 60 min")
+            local label = row.potential and "Potential profit: " or "Estimated value: "
+            paragraphs[#paragraphs + 1] = label .. A.Money(row.value) .. (row.kind == "craft" and " / batch" or " / 60 min")
         elseif row.label then
             paragraphs[#paragraphs + 1] = row.label
         end
-        if row.loadDetails and not row.details then row.details = row.loadDetails() end
+        if row.marketItem and A.CraftMarketText then
+            local item = row.marketItem
+            paragraphs[#paragraphs + 1] = A.CraftMarketText(item.id, item.name, item.tradeable, item.channel)
+            if item.tradeable and A.CraftMarketURL then marketURL = A.CraftMarketURL(item.id) end
+        end
+        if row.loadDetails and (not row.details or (row.kind == "craft" and row.learningRevision ~= learningRevision)) then
+            row.details = row.loadDetails()
+            if row.kind == "craft" then row.learningRevision = learningRevision end
+        end
         for _, paragraph in ipairs(row.details or {}) do
             paragraphs[#paragraphs + 1] = paragraph
         end
     else
         paragraphs[#paragraphs + 1] = "No results for this filter."
     end
+    updateCopyLinks(row and row.recipeURL, marketURL, paragraphs)
     if summary and summary ~= "" then paragraphs[#paragraphs + 1] = summary end
     detailText:SetText(table.concat(paragraphs, "\n\n"))
     detailChild:SetHeight(math.max(1, detailText:GetStringHeight() + 20))
+end
+
+function A.RefreshCraftDetails(sourcesChanged, itemID)
+    if sourcesChanged then learningRevision = learningRevision + 1 end
+    local item = selectedRow and selectedRow.marketItem
+    if not item or not window:IsShown() or (itemID and item.id ~= itemID)
+        or (sourcesChanged and not selectedRow.loadDetails) or detailRefreshPending then return end
+    detailRefreshPending = true
+    C_Timer.After(0, function()
+        detailRefreshPending = false
+        if window:IsShown() and selectedRow and selectedRow.marketItem then
+            updateDetails(selectedRow, cachedSummary)
+        end
+    end)
 end
 
 local function rowValueText(row)
@@ -166,6 +248,7 @@ local function rowValueText(row)
     if row.score ~= nil then
         return (row.provisional and "Provisional " or "Score ") .. A.Money(row.score) .. " · Avg " .. estimate .. " / h"
     end
+    if row.potential then return "Potential " .. estimate .. " / batch" end
     return estimate .. (row.kind == "craft" and " / batch" or " / 60 min")
 end
 
@@ -232,12 +315,8 @@ local function buildWindow()
     for _, def in ipairs(defs) do
         local key = def[1]
         local b = button(window, def[2], def[3], function()
-            if settings then settings:Hide() end
             currentFilter = key
-            page, selectedID = 1, nil
-            listScroll:SetVerticalScroll(0)
-            detailScroll:SetVerticalScroll(0)
-            draw()
+            resetResults()
         end)
         b:SetPoint("TOPLEFT", x, -92)
         filterButtons[key] = b
@@ -286,8 +365,32 @@ local function buildWindow()
         GameTooltip:Show()
     end)
     vendorButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local refresh = button(window, "Refresh", 78, function() A.Refresh() end)
+    local refresh = button(window, "Refresh", 78, function() A.Refresh(true) end)
     refresh:SetPoint("TOPRIGHT", -26, -92)
+
+    craftFilterBar = CreateFrame("Frame", nil, window)
+    craftFilterBar:SetPoint("TOPLEFT", 24, -127)
+    craftFilterBar:SetSize(852, 31)
+    craftFilterBar:Hide()
+    professionMenu = dropdown(craftFilterBar, 162, function(root)
+        craftOption(root, "professionID", "All professions")
+        for _, profession in ipairs(craftProfessions) do
+            craftOption(root, "professionID", profession.name, profession.id)
+        end
+    end)
+    professionMenu:SetPoint("LEFT", 0, 0)
+    local ownershipMenu = dropdown(craftFilterBar, 188, function(root)
+        craftOption(root, "professionOwned", "Any ownership")
+        craftOption(root, "professionOwned", "My professions", true)
+        craftOption(root, "professionOwned", "Untrained professions", false)
+    end)
+    ownershipMenu:SetPoint("LEFT", professionMenu, "RIGHT", 8, 0)
+    local requirementsMenu = dropdown(craftFilterBar, 218, function(root)
+        craftOption(root, "professionRequirementsMet", "Any skill requirements")
+        craftOption(root, "professionRequirementsMet", "Skill requirements met", true)
+        craftOption(root, "professionRequirementsMet", "Skill requirements unmet", false)
+    end)
+    requirementsMenu:SetPoint("LEFT", ownershipMenu, "RIGHT", 8, 0)
 
     local left = panel(window, 0.04, 0.04, 0.04, 0.75)
     left:SetPoint("TOPLEFT", 24, -127)
@@ -295,6 +398,7 @@ local function buildWindow()
     local right = panel(window, 0.04, 0.04, 0.04, 0.75)
     right:SetPoint("TOPLEFT", 388, -127)
     right:SetSize(488, 465)
+    listPanel, detailPanel = left, right
     listTitle = text(left, 13, { 0.90, 0.76, 0.44 })
     listTitle:SetPoint("TOPLEFT", 10, -10)
     local function movePage(direction)
@@ -311,6 +415,33 @@ local function buildWindow()
     detailsTitle = text(right, 13, { 0.90, 0.76, 0.44 })
     detailsTitle:SetPoint("TOPLEFT", 10, -10)
     detailsTitle:SetText("DETAILS AND TIPS")
+    StaticPopupDialogs.GOLDTRAIL_COPY_URL = {
+        text = "Press Ctrl+C to copy this link.",
+        button1 = CLOSE or "Close",
+        hasEditBox = true,
+        editBoxWidth = 320,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        OnShow = function(self)
+            local field = self.EditBox or self.editBox
+            field:SetText(pendingURL)
+            field:SetFocus()
+            field:HighlightText()
+        end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    }
+    copyLinksMenu = dropdown(right, 118, function(root)
+        for _, url in ipairs(copyLinks or {}) do
+            root:CreateButton(url:gsub("^https?://", ""), function()
+                pendingURL = url
+                StaticPopup_Show("GOLDTRAIL_COPY_URL")
+            end)
+        end
+    end)
+    copyLinksMenu:SetDefaultText("Copy link")
+    copyLinksMenu:SetPoint("TOPRIGHT", -12, -4)
+    copyLinksMenu:Hide()
     settingsButton = button(right, "Route Settings", 126, function() openSettings(A.selectedFarm) end)
     settingsButton:SetPoint("TOPLEFT", 10, -4)
     mapButton = button(right, "Show on Map", 124, showSelectedMap)
@@ -324,7 +455,10 @@ local function buildWindow()
     detailText:SetWidth(440)
     detailText:SetWordWrap(true)
     window:SetScript("OnShow", function() fitWindow(); A.Render() end)
-    window:SetScript("OnHide", function() if settings then settings:Hide() end end)
+    window:SetScript("OnHide", function()
+        if settings then settings:Hide() end
+        StaticPopup_Hide("GOLDTRAIL_COPY_URL")
+    end)
     window:RegisterEvent("DISPLAY_SIZE_CHANGED")
     window:SetScript("OnEvent", fitWindow)
 end
@@ -336,10 +470,21 @@ draw = function()
     for key, b in pairs(filterButtons) do
         if key == currentFilter then b:Disable() else b:Enable() end
     end
+    local crafting = currentFilter == "craft"
+    if craftFilterBar:IsShown() ~= crafting then
+        local offset = crafting and 35 or 0
+        craftFilterBar:SetShown(crafting)
+        listPanel:SetPoint("TOPLEFT", 24, -127 - offset)
+        detailPanel:SetPoint("TOPLEFT", 388, -127 - offset)
+        listPanel:SetHeight(465 - offset)
+        detailPanel:SetHeight(465 - offset)
+        listScroll:SetHeight(426 - offset)
+        detailScroll:SetHeight(426 - offset)
+    end
     currentRows = {}
     local selected, selectedPosition
     for _, row in ipairs(cachedRows or {}) do
-        if currentFilter == "all" or row.kind == currentFilter then
+        if currentFilter == "all" or (row.kind == currentFilter and (not crafting or matchesCraftFilters(row))) then
             currentRows[#currentRows + 1] = row
             if row.id == selectedID then
                 selected, selectedPosition = row, #currentRows
@@ -348,14 +493,18 @@ draw = function()
     end
     local pageCount = math.max(1, math.ceil(#currentRows / pageSize))
     local previous = page
-    if selectedPosition then page = math.ceil(selectedPosition / pageSize) end
     page = math.max(1, math.min(page, pageCount))
     local first = (page - 1) * pageSize + 1
     local visible = math.min(pageSize, #currentRows - first + 1)
     listTitle:SetText(string.format("%d results  •  page %d/%d", #currentRows, page, pageCount))
     previousPage:SetEnabled(page > 1)
     nextPage:SetEnabled(page < pageCount)
-    if not selected then selected = currentRows[first]; selectedID = selected and selected.id or nil end
+    if not selectedPosition or selectedPosition < first or selectedPosition >= first + visible then
+        selected = currentRows[first]
+        if selectedID ~= (selected and selected.id) then detailScroll:SetVerticalScroll(0) end
+        selectedID = selected and selected.id or nil
+    end
+    selectedRow = selected
     A.selectedFarm = selected and selected.kind ~= "craft" and selected or nil
     local hasSpot = A.FarmSpot(A.selectedFarm) ~= nil
     detailsTitle:SetShown(A.selectedFarm == nil)
@@ -377,16 +526,31 @@ draw = function()
     end
     for i = visible + 1, #rowButtons do rowButtons[i]:Hide() end
     listChild:SetHeight(math.max(1, visible * 66))
-    if page ~= previous then
-        local offset = ((selectedPosition or first) - first) * 66
-        listScroll:SetVerticalScroll(math.min(offset, math.max(0, visible * 66 - listScroll:GetHeight())))
-    end
+    if page ~= previous then listScroll:SetVerticalScroll(0) end
     updateDetails(selected, cachedSummary)
 end
 
 function A.Render()
     if not window or not window:IsShown() then return end
     cachedProfile, cachedRows, cachedSummary = A.Rank()
+    local professions, ids = {}, {}
+    local function addProfession(id)
+        if id and not ids[id] then
+            ids[id] = true
+            professions[#professions + 1] = {id = id, name = A.GetProfessionName(id) or ("Profession #" .. id)}
+        end
+    end
+    addProfession(craftFilters.professionID)
+    for _, row in ipairs(cachedRows) do addProfession(row.professionID) end
+    table.sort(professions, function(left, right) return left.name < right.name end)
+    local changed = #professions ~= #craftProfessions
+    for index, profession in ipairs(professions) do
+        if not craftProfessions[index] or profession.id ~= craftProfessions[index].id then changed = true end
+    end
+    if changed then
+        craftProfessions = professions
+        professionMenu:GenerateMenu()
+    end
     draw()
 end
 

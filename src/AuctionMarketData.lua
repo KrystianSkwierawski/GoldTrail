@@ -1,0 +1,1 @@
+-- Replaced by tools/sync-auction-market.cjs for a selected WoW Forever auction house.

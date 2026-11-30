@@ -1,6 +1,9 @@
 local addonName, A = ...
 
-local requested = {}
+local requested, itemMetadata = {}, {}
+local pendingReads, retryScheduled = {}, false
+local exhausted = {}
+local MAX_METADATA_RETRIES = 3
 local MAX_QUOTE_AGE = 7
 A.auctionCut = 0.05
 
@@ -24,28 +27,80 @@ local function readNumber(fn, id)
     if ok and type(value) == "number" and value >= 0 and value < math.huge then return value end
 end
 
-function A.ReceivedMarketItem(id)
-    if not requested[id] then return false end
-    requested[id] = nil
+local function readItemMetadata(id)
+    local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if not info then return end
+    local name, link, _, _, _, _, _, _, _, _, sell, classID, _, bind = info(id)
+    if not name or type(sell) ~= "number" or type(classID) ~= "number" or type(bind) ~= "number" then return end
+
+    local bindTypes = Enum and Enum.ItemBind or {}
+    local tradeable = (bind == (bindTypes.None or 0) or bind == (bindTypes.OnEquip or 2) or bind == (bindTypes.OnUse or 3))
+        and not (C_Item and C_Item.IsItemBindToAccountUntilEquip and C_Item.IsItemBindToAccountUntilEquip(link or id))
+    local questItem = classID == (Enum and Enum.ItemClass and Enum.ItemClass.Questitem or 12)
+    local item = {name = name, sell = sell, tradeable = tradeable, questItem = questItem}
+    itemMetadata[id] = item
+    return item
+end
+
+function A.ItemMetadata(id)
+    local item = itemMetadata[id] or readItemMetadata(id)
+    if not item and (not requested[id] or requested[id] == exhausted) then
+        requested[id] = true
+        if C_Item and C_Item.RequestLoadItemDataByID then
+            C_Item.RequestLoadItemDataByID(id)
+        end
+    end
+    return item or itemMetadata[id]
+end
+
+local function finishItemRead(id)
+    if not (itemMetadata[id] or readItemMetadata(id)) then return false end
+    requested[id], pendingReads[id] = nil, nil
     return true
 end
 
--- A fresh cache is shared across all rows of one ranking. Quotes can change between scans.
+local function retryItemReads(onReady)
+    for id, remaining in pairs(pendingReads) do
+        if finishItemRead(id) then
+            onReady(id)
+        elseif remaining > 1 then
+            pendingReads[id] = remaining - 1
+        else
+            -- A later request can try again. Duplicate events can still deliver complete data.
+            requested[id], pendingReads[id] = exhausted, nil
+        end
+    end
+    if next(pendingReads) then
+        C_Timer.After(0.1, function() retryItemReads(onReady) end)
+    else
+        retryScheduled = false
+    end
+end
+
+function A.ReceivedItemMetadata(id, success, onReady)
+    if requested[id] == nil then return end
+    if success == false then
+        if requested[id] ~= exhausted then requested[id] = false end
+    elseif finishItemRead(id) then
+        onReady(id)
+    elseif requested[id] ~= exhausted and not pendingReads[id] then
+        -- Both load events can fire before GetItemInfo exposes the full record.
+        pendingReads[id] = MAX_METADATA_RETRIES
+        if not retryScheduled then
+            retryScheduled = true
+            C_Timer.After(0, function() retryItemReads(onReady) end)
+        end
+    end
+end
+
+-- Metadata stays available for the session. Auction and merchant prices are read per ranking.
 function A.Quote(cache, id)
     if cache[id] then return cache[id] end
-    local info = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name, link, _, _, _, _, _, _, _, _, sell, _, _, bind = info(id)
-    local q = {name = name or ("Item #" .. id), sell = sell}
+    local item = A.ItemMetadata(id)
+    local q = item and {name = item.name, sell = item.sell, tradeable = item.tradeable, questItem = item.questItem}
+        or {name = "Item #" .. id}
     cache[id] = q
-    if not name then
-        if not requested[id] and C_Item and C_Item.RequestLoadItemDataByID then
-            requested[id] = true
-            C_Item.RequestLoadItemDataByID(id)
-        end
-        return q
-    end
-    q.tradeable = (bind == 0 or bind == 2 or bind == 3)
-        and not (C_Item and C_Item.IsItemBindToAccountUntilEquip and C_Item.IsItemBindToAccountUntilEquip(link or id))
+    if not item then return q end
     local api = A.AuctionAPI()
     if api then
         if q.tradeable then

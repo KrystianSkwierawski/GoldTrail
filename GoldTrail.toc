@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: Gold Trail
 ## Notes: Personal farming, gathering, and crafting rankings with loot and material prices.
-## Version: 1.4.0
+## Version: 1.5.0
 ## X-GoldTrail-MobLoot-Schema: 2
-## OptionalDeps: Auctionator, QuestieDB, ShortestPathForever
+## X-GoldTrail-AuctionMarket-Schema: 1
+## OptionalDeps: Auctionator, QuestieDB, ShortestPathForever, SkillUpForever
 ## SavedVariablesPerCharacter: GoldTrailCharDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
@@ -14,8 +15,13 @@ src\MobClassicLoot.lua
 src\MobEvidence.lua
 src\MobLocations.lua
 src\MobCatalog.lua
+src\RecipeSources.lua
+src\RecipeCatalogMetadata.lua
+src\RecipeCatalog.lua
 src\Character.lua
 src\Market.lua
+src\AuctionMarketData.lua
+src\AuctionEvidence.lua
 src\Ranking.lua
 src\FarmMap.lua
 src\FarmMap.xml

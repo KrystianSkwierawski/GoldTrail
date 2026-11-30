@@ -3,6 +3,7 @@ local events = CreateFrame("Frame")
 local pending, needsScan, loginReady = false, false, false
 local scanRetries = 0
 local cooldownBatch
+local auctionPriceListener
 
 local function bounded(value, minimum, maximum, default)
     value = tonumber(value)
@@ -100,7 +101,8 @@ local function setCampCommand(arg)
     return string.format("%s — camp limit: %.2f targets/hour. A custom rate set with /goldtrail rate takes precedence.", row.name, camp.count * 60 / camp.minutes)
 end
 
-function A.Refresh()
+function A.Refresh(recheckCatalog)
+    if recheckCatalog then A.InvalidateCatalogRequirements() end
     if A.charDB and A.WindowVisible() then A.Render() end
 end
 
@@ -135,6 +137,17 @@ local professionEvents = {
     TRADE_SKILL_SHOW = true, TRADE_SKILL_LIST_UPDATE = true, TRADE_SKILL_DATA_SOURCE_CHANGED = true,
     NEW_RECIPE_LEARNED = true, TRADE_SKILL_DETAILS_UPDATE = true, SKILL_LINES_CHANGED = true,
 }
+local craftMarketEvents = {
+    AUCTION_HOUSE_SHOW = true, AUCTION_HOUSE_CLOSED = true, AUCTION_ITEM_LIST_UPDATE = true,
+    ITEM_SEARCH_RESULTS_UPDATED = true, ITEM_SEARCH_RESULTS_ADDED = true,
+    COMMODITY_SEARCH_RESULTS_UPDATED = true, COMMODITY_SEARCH_RESULTS_ADDED = true,
+    MAIL_SHOW = true, MAIL_CLOSED = true, MAIL_INBOX_UPDATE = true,
+}
+
+local function itemMetadataReady(id)
+    queue(A.IsPendingRecipeItem(id))
+end
+
 local function subscribe(event)
     -- Some optional profession events differ between client builds.
     pcall(events.RegisterEvent, events, event)
@@ -169,9 +182,10 @@ events:SetScript("OnEvent", function(_, event, arg, success, spellID)
         loginReady = true
         A.InitLauncher()
         for name in pairs(professionEvents) do subscribe(name) end
+        for name in pairs(craftMarketEvents) do subscribe(name) end
         for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "PLAYER_MONEY", "BAG_UPDATE_DELAYED",
-                "AUCTION_HOUSE_CLOSED", "MERCHANT_SHOW", "MERCHANT_UPDATE", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
-                "TRADE_SKILL_ITEM_CRAFTED_RESULT"}) do
+                "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED", "MERCHANT_SHOW", "MERCHANT_UPDATE",
+                "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "TRADE_SKILL_ITEM_CRAFTED_RESULT"}) do
             subscribe(name)
         end
         if not events.RegisterUnitEvent or not pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SUCCEEDED", "player") then
@@ -179,9 +193,23 @@ events:SetScript("OnEvent", function(_, event, arg, success, spellID)
         end
         local api = A.AuctionAPI()
         if api and api.RegisterForDBUpdate then
-            pcall(api.RegisterForDBUpdate, addonName, function() queue(false) end)
+            auctionPriceListener = pcall(api.RegisterForDBUpdate, addonName, function() queue(false) end)
+        end
+        local recipes = SkillUpForever and SkillUpForever.API
+        if recipes and type(recipes.Subscribe) == "function" then
+            pcall(recipes.Subscribe, function(changes)
+                if changes.professions then
+                    A.InvalidateCatalogRequirements()
+                    if A.CatalogWaitingForData() then queue(false) end
+                    A.RefreshCraftDetails(true)
+                end
+            end)
         end
         queue(true)
+    elseif craftMarketEvents[event] then
+        local changed, itemID = A.ObserveCraftMarket(event, arg)
+        if changed then A.RefreshCraftDetails(false, itemID) end
+        if event == "AUCTION_HOUSE_CLOSED" and not auctionPriceListener and A.AuctionAPI() then queue(false) end
     elseif event == "TRADE_SKILL_ITEM_CRAFTED_RESULT" then
         -- The result describes an item award. Its item and operation IDs are not recipe spell IDs.
         checkCraftCooldowns()
@@ -192,10 +220,11 @@ events:SetScript("OnEvent", function(_, event, arg, success, spellID)
     elseif professionEvents[event] then
         scanRetries = 0
         queue(true)
+    elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" or event == "TRAINER_CLOSED" then
+        A.InvalidateCatalogRequirements()
+        if A.WindowVisible() then queue(false) end
     elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
-        local needed = A.ReceivedMarketItem(arg)
-        local recipe = A.IsPendingRecipeItem(arg)
-        if success ~= false and (needed or recipe) then queue(recipe) end
+        A.ReceivedItemMetadata(arg, success, itemMetadataReady)
     elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
         A.ReadMerchant()
         queue(false)

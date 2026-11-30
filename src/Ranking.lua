@@ -408,19 +408,141 @@ local function affordableBatch(items, limit, purse)
     return low
 end
 
-local function craftRow(r, profile, quotes, inventory, purse, now)
+local function red(text)
+    return "|cffff6666" .. text .. "|r"
+end
+
+local function durationText(seconds)
+    local minutes = math.ceil(seconds / 60)
+    local hours = math.floor(minutes / 60)
+    minutes = minutes % 60
+    if hours == 0 then return minutes .. " min" end
+    return hours .. " h" .. (minutes > 0 and (" " .. minutes .. " min") or "")
+end
+
+local function trainerRequirements(recipe, faction)
+    local rank, level, observed
+    local trainers = A.recipeTrainerSources and A.recipeTrainerSources[recipe.id]
+    if not trainers then return end
+    for _, trainer in ipairs(trainers) do
+        if (not trainer.side or trainer.side == faction) and (not trainer.skill or trainer.skill == recipe.skill) then
+            observed = true
+            if trainer.rank then rank = math.min(rank or trainer.rank, trainer.rank) end
+            if trainer.level then level = math.min(level or trainer.level, trainer.level) end
+        end
+    end
+    return rank, level, observed
+end
+
+local function craftRow(r, profile, quotes, inventory, purse, now, liveRequirements)
     local skill = profile.skills[r.skill]
-    if not skill then return end
+    local skillName = skill and skill.name or A.GetProfessionName(r.skill)
     local out = A.Quote(quotes, r.output)
+    if r.catalogOnly and (out.sell == nil or out.questItem or (out.tradeable == false and out.sell <= 0)) then return end
     local proceeds, channel = A.Sale(out)
-    local row = {id = "craft-" .. r.id, kind = "craft", name = r.name, subtitle = skill.name}
-    local d = {fmt("Craft %s from the %s window. The estimate uses %s items per craft.", r.name, skill.name, r.quantity),
-        fmt("Requirements: known recipe · %s %d/%d. %s", skill.name, skill.rank, skill.max or skill.rank, r.requirements or ""),
-        "Output: " .. out.name .. ". " .. prices(out) .. ". Sold via: " .. channel .. "."}
+    local row = {id = "craft-" .. r.id, kind = "craft", name = r.name, subtitle = skillName}
+    local skillUnknown = not skill and profile.skillsReady == false and not profile.professionsReady
+    row.professionID = r.skill
+    if not skillUnknown then row.professionOwned = skill ~= nil end
+    row.recipeURL = ("https://www.wowhead.com/forever/spell=%d"):format(r.id)
+    row.marketItem = {id = r.output, name = out.name, tradeable = out.tradeable, channel = channel}
+    local yield = r.averageYield and " on average" or ""
+    local d = {fmt("Output: %s ×%s per craft%s. %s. Sold via: %s.", out.name, r.quantity, yield, prices(out), channel)}
+    local unlearned = r.learned == false
+    local trainerRank, trainerLevel, observed = trainerRequirements(r, profile.faction)
+    local professionRank = not r.rankReference and r.requiredRank or nil
+    local useTrainerRank = trainerRank and (not professionRank or trainerRank <= professionRank)
+    if useTrainerRank then professionRank = trainerRank end
+    local skillMissing = not skill or (professionRank and skill.rank < professionRank)
+    local skillRule = skill and fmt("%s %d/%d", skillName, skill.rank, skill.max or skill.rank) or (skillName .. " untrained")
+    if professionRank then
+        skillRule = skillRule .. fmt(" · requires %d%s", professionRank, useTrainerRank and " (Forever trainer)" or "")
+    elseif r.requiredRank and r.rankReference then
+        skillRule = skillRule .. fmt(" · SkillUp trainer estimate %d (may use Classic Era data)", r.requiredRank)
+    end
+    if skillUnknown then skillRule = skillName .. " · character skill data loading" end
+    d[#d + 1] = "Requirements: " .. (skillMissing and not skillUnknown and red(skillRule) or skillRule)
+        .. " · " .. (r.learningUnconfirmed and "learning status unavailable"
+            or (unlearned and not skillUnknown and red("recipe not learned") or (unlearned and "recipe status loading" or "recipe learned")))
+    if unlearned then
+        if trainerRank and not useTrainerRank then
+            local rule = fmt("Observed trainer requirement — %s %d", skillName, trainerRank)
+            d[#d + 1] = (not skillUnknown and (not skill or skill.rank < trainerRank)) and red(rule) or rule
+        end
+        if trainerLevel then
+            local rule = fmt("Observed trainer requirement — character level %d", trainerLevel)
+            d[#d + 1] = profile.level > 0 and profile.level < trainerLevel and red(rule) or rule
+        end
+        if r.catalogOnly and not (observed or r.observedForever) then
+            d[#d + 1] = "Catalog recipe. Confirm that it is obtainable on the current WoW Forever realms."
+        end
+    end
+    local live = liveRequirements and liveRequirements(r)
+    local conditions = live and #live > 0 and live or r.conditions or {}
+    local unmet, professionConditionUnmet = false, false
+    local stationShown = false
+    local specializationKnown
+    if r.specialization then
+        local label = "Specialization — " .. (r.specializationName or ("spell #" .. r.specialization))
+        local known = skill and A.KnowsSpell(r.specialization)
+        specializationKnown = known
+        unmet = known == false
+        d[#d + 1] = unmet and red(label) or label
+    elseif r.specializationUnknown then
+        d[#d + 1] = "Specialization requirement unconfirmed."
+    end
+    if #conditions > 0 then
+        for _, rule in ipairs(conditions) do
+            unmet = unmet or rule.unmet
+            professionConditionUnmet = professionConditionUnmet or (rule.contextual == false and rule.unmet)
+            d[#d + 1] = rule.unmet and red(rule.label) or rule.label
+            stationShown = stationShown or (r.station and rule.label:lower():find(r.station:lower(), 1, true))
+        end
+    elseif r.requirements and r.requirements ~= "" then
+        d[#d + 1] = r.requirements
+        stationShown = r.station and r.requirements:lower():find(r.station:lower(), 1, true)
+    end
+    if live == nil and r.blocked then
+        unmet = true
+        d[#d + 1] = red("The last scan reported an unmet requirement. Reopen the profession window to check.")
+    end
+    if r.station and not stationShown then
+        d[#d + 1] = "Station or location — " .. r.station
+    end
+    if row.professionOwned == false or (skill and ((professionRank and skill.rank < professionRank)
+        or specializationKnown == false or professionConditionUnmet)) then
+        row.professionRequirementsMet = false
+    elseif skill and (professionRank or not unlearned) and not r.specializationUnknown
+        and (not r.specialization or specializationKnown == true) then
+        row.professionRequirementsMet = true
+    end
+    if skillMissing or unlearned or unmet then
+        row.potential = true
+        local status = skillUnknown and "Skill data loading" or (not skill and "Profession required")
+            or (r.learningUnconfirmed and "Learning status unavailable") or (unlearned and "Unlearned") or "Requirements unmet"
+        local uncertain = skillUnknown or r.learningUnconfirmed
+        row.subtitle = skillName .. " · " .. (uncertain and status or red(status))
+    end
+    if r.cooldownSeconds then
+        d[#d + 1] = "Cooldown: one craft every " .. durationText(r.cooldownSeconds) .. "."
+    end
     row.details = d
+    if unlearned and A.GetRecipeLearning then
+        local learningIndex = #d + 1
+        d[learningIndex] = ""
+        row.details = nil
+        row.loadDetails = function()
+            local learning = A.GetRecipeLearning(r.id, profile, r.source, r.skill)
+            d[learningIndex] = "How to learn: " .. table.concat(learning, "\n")
+            return d
+        end
+    elseif unlearned then
+        d[#d + 1] = "How to learn: " .. (r.source or ("Check https://www.wowhead.com/forever/spell=" .. r.id))
+    end
     local unknown, items = {}, {}
     for _, input in ipairs(r.inputs) do
         local q = A.Quote(quotes, input.id)
+        if r.catalogOnly and q.sell ~= nil and (q.questItem or q.tradeable == false) then return end
         local price, source = A.Purchase(q)
         local have = bagCount(input.id, inventory)
         items[#items + 1] = {qty = input.qty, have = have, quote = q}
@@ -429,30 +551,43 @@ local function craftRow(r, profile, quotes, inventory, purse, now)
     local batch = A.charDB.batch
     if r.cooldownUntil and r.cooldownUntil > now then
         row.label = "On cooldown"
-        d[#d + 1] = fmt("This recipe will be ready in about %d minutes. Reopen the profession window to check its cooldown.", math.ceil((r.cooldownUntil - now) / 60))
+        d[#d + 1] = red("On cooldown for about " .. durationText(r.cooldownUntil - now) .. ".")
     elseif r.cooldownNeedsCheck then
         row.label = "Check cooldown"
-        d[#d + 1] = "The game did not report a cooldown after the last craft. Reopen the profession window to check whether the recipe is ready."
+        d[#d + 1] = "Cooldown availability is unconfirmed. Open the profession window to check whether the recipe is ready."
     elseif #unknown > 0 then
         row.label = "Missing material price"
         d[#d + 1] = "Missing purchase price for: " .. table.concat(unknown, ", ") .. ". Scan the AH or visit a vendor that sells the material."
     elseif proceeds == nil then
         row.label = "No output item data"
     else
-        if r.hasCooldown or r.cooldownUnknown then
+        if r.cooldownSeconds or r.hasCooldown or r.cooldownUnknown then
             batch = 1
-            d[#d + 1] = r.cooldownUnknown and "Cooldown data is unavailable. The plan covers one craft." or "This recipe has a cooldown. The plan covers one craft."
+            if not r.cooldownSeconds then
+                d[#d + 1] = r.cooldownUnknown and "Cooldown data is unavailable. The plan covers one craft." or "This recipe has a cooldown. The plan covers one craft."
+            end
         end
-        batch = affordableBatch(items, batch, purse)
+        if not row.potential then batch = affordableBatch(items, batch, purse) end
         local cash, cost = shoppingCost(items, math.max(1, batch), d)
         local margin = proceeds * r.quantity - cost
         d[#d + 1] = fmt("Per craft: %s revenue, %s material cost, %s profit. Materials in your bags are valued at their replacement cost.", A.Money(proceeds * r.quantity), A.Money(cost), A.Money(margin))
+        if channel == "AH" then
+            local share = (cost / r.quantity - out.sell) / (out.auction * (1 - A.auctionCut) - out.sell)
+            if share > 1 then
+                d[#d + 1] = "AH break-even: even selling every unit at the quoted price would not cover material costs."
+            else
+                d[#d + 1] = fmt("AH break-even: sell at least %.1f%% of output at the quoted price, before deposits.",
+                    math.ceil(math.max(0, share) * 1000) / 10)
+            end
+        end
         if batch == 0 then
             row.label = "Insufficient gold"
             d[#d + 1] = fmt("The first craft requires spending %s. You have %s on hand.", A.Money(cash), A.Money(purse))
         else
             row.value = batch * margin
-            d[#d + 1] = fmt("Plan: %d crafts per batch. Spend %s after using materials in your bags. Estimated profit for the batch: %s. Set the limit with /goldtrail batch 5, for example.", batch, A.Money(cash), A.Money(row.value))
+            local label = row.potential and "After meeting the requirements" or "Plan"
+            d[#d + 1] = fmt("%s: %d crafts per batch. Spend %s after using materials in your bags. Estimated profit: %s.", label, batch, A.Money(cash), A.Money(row.value))
+            if row.potential then d[#d + 1] = "The estimate covers materials. Learning and training costs are separate." end
         end
     end
     if row.label and row.label ~= "Insufficient gold" then
@@ -522,14 +657,14 @@ function A.Rank()
             end
         end
     end
-    local recipes = A.GetRecipes(profile)
+    local recipes, liveRequirements = A.GetRecipes(profile)
     local purse, now = GetMoney(), GetServerTime()
     for _, recipe in ipairs(recipes) do
-        local row = craftRow(recipe, profile, quotes, inventory, purse, now)
+        local row = craftRow(recipe, profile, quotes, inventory, purse, now, liveRequirements)
         if row then rows[#rows + 1] = row end
     end
     table.sort(rows, ranksBefore)
     local ah = A.AuctionAPI()
     local market = ah and ah.GetAuctionPriceByItemID and "AH: quotes up to 7 days old" or "AH: enable Auctionator and run a scan"
-    return profile, rows, fmt("%s  ·  %d recipes  ·  Open each profession window to load its recipes.\n%s", market, #recipes, mobStatus or "")
+    return profile, rows, fmt("%s  ·  %d recipes checked  ·  Open a profession to refresh its recipe data.\n%s", market, #recipes, mobStatus or "")
 end

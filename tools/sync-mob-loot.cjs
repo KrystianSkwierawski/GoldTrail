@@ -1,11 +1,9 @@
-const { createHash } = require('node:crypto');
-const { once } = require('node:events');
 const { lstat, readFile, realpath, rename, rm, writeFile } = require('node:fs/promises');
-const { createServer } = require('node:net');
 const { basename, dirname, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { parseArgs } = require('node:util');
 const { dropTablesCredit, efficientCredit, fetchDropTables, nonnegativeInteger, positiveInteger } = require('./drop-tables.cjs');
+const { withSnapshotLock } = require('./snapshot-lock.cjs');
 
 const endpoint = new URL('https://everloot.app/api/rollups/drops');
 const outputFile = resolve(__dirname, '..', 'src', 'MobLoot.lua');
@@ -291,35 +289,10 @@ function renderLoot({everloot, dropTables, lootByNpc, dataAsOf}) {
     return [...lines, ''].join('\n');
 }
 
-async function snapshotLock(target, wait) {
-    const windows = process.platform === 'win32';
-    const key = createHash('sha256').update(windows ? target.toLowerCase() : target).digest('hex');
-    // Use endpoints the OS releases on process exit, including forced termination.
-    let address;
-    if (windows) address = `\\\\.\\pipe\\goldtrail-mob-loot-${key}`;
-    else if (process.platform === 'linux') address = `\0goldtrail-mob-loot-${key}`;
-    else address = {host: '127.0.0.1', port: 49152 + parseInt(key.slice(0, 4), 16) % 16384, exclusive: true};
-
-    for (const backoff of [100, 200, 400, 0]) {
-        const lock = createServer(socket => socket.destroy());
-        const listening = once(lock, 'listening');
-        lock.listen(address);
-        try {
-            await listening;
-            return lock;
-        } catch (error) {
-            if (error.code !== 'EADDRINUSE') throw error;
-            if (!backoff) throw new Error(`${target} is locked by another sync or its lock endpoint is busy.`);
-            await wait(backoff);
-        }
-    }
-}
-
 async function saveSnapshot(target, content, checkpoints, wait, verifyTarget) {
     target = resolve(await realpath(dirname(target)), basename(target));
-    const lock = await snapshotLock(target, wait);
     const temporary = `${target}.goldtrail-sync.tmp`;
-    try {
+    await withSnapshotLock(target, 'mob-loot', async () => {
         // A previous process can leave a partially written staging file behind.
         await rm(temporary, {force: true});
         const previous = await readFile(target, 'utf8').catch(error => {
@@ -340,11 +313,7 @@ async function saveSnapshot(target, content, checkpoints, wait, verifyTarget) {
         } finally {
             await rm(temporary, {force: true});
         }
-    } finally {
-        const closed = once(lock, 'close');
-        lock.close();
-        await closed;
-    }
+    }, wait);
 }
 
 async function syncLoot({target = outputFile, verifyTarget, ...options} = {}) {
