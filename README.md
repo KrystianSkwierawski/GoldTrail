@@ -4,17 +4,29 @@ Gold Trail helps WoW Forever players decide where to farm and what to craft. The
 
 **Version 1.5.0** targets WoW Forever interface `16001`.
 
-![Crafting rankings with Black Mageweave Boots selected. The details show the skill requirement and which materials to buy at auction or from a vendor.](docs/screenshots/crafting-ranking.png)
+![Tailoring ranking with Woolen Reagent Bag selected. The detail panel shows estimated profit, required skill, and where to buy materials.](docs/screenshots/crafting-ranking.png)
 
-*This tailor is 20 points below the listed skill requirement. Once the recipe is learned, five pairs of Black Mageweave Boots could earn 12g 43s 45c after materials at the prices shown.*
+*With the prices and sell-through setting shown, a batch of five Woolen Reagent Bags has an estimated profit of 9g 34s 30c.*
 
 ## Install and open the addon
 
 Gold Trail runs directly in the game. All companion addons are optional.
 
-1. Create `_forever_/Interface/AddOns/GoldTrail/` under your World of Warcraft installation. Copy `GoldTrail.toc` and the entire `src/` folder from the extracted ZIP or checkout into that directory.
+1. Download `GoldTrail-1.5.0.zip` under **Assets** on the [1.5.0 release page](https://github.com/KrystianSkwierawski/GoldTrail/releases/tag/1.5.0), or [build a ZIP from your checkout](#build-a-release-zip). Extract it into `_forever_/Interface/AddOns/` under your World of Warcraft installation. The manifest should end up at `_forever_/Interface/AddOns/GoldTrail/GoldTrail.toc`.
 2. Enable **Gold Trail** under **AddOns** at character selection. Log in and enter `/gt` or `/goldtrail`, or click the coin on the minimap.
 3. Open each crafting profession window to load your recipes and cooldowns. Visit a reagent vendor to record their prices and pack sizes. If you use **Auctionator**, run a **Full Scan** at the auction house. Gold Trail uses auction quotes up to seven days old.
+
+## Build a release ZIP
+
+From the repository root, run the script with Windows PowerShell:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build-release.ps1
+```
+
+The execution policy option applies only to this PowerShell process.
+
+The script reads the version and addon file list from `GoldTrail.toc` and writes `dist/GoldTrail-<version>.zip`. The archive contains a single `GoldTrail/` folder with the manifest, game files, player guide, and MIT license. Extract it into `_forever_/Interface/AddOns/` using the same steps as the release download.
 
 ## Reading the ranking
 
@@ -31,6 +43,14 @@ Gold Trail runs directly in the game. All companion addons are optional.
 | `/gt sellthrough 50` | Assume half the units listed at auction sell. Market mode defaults to 70%, deducts a 5% auction cut on sales, and values unsold units at the vendor price. Click **Sales: Market** to switch to vendor-only sales. |
 
 For the full command list, upgrades from SzlakZlota, and optional imports of auction supply and estimated sales for your market, see the [player guide](Instructions.txt).
+
+## How the ranking is calculated
+
+- **Mob farming.** Gold Trail estimates the value of a kill from coin, drop chances, quantities, and expected sale prices, then multiplies it by expected kills per hour. The pace accounts for your level and the camp's spawn and respawn estimates or your own timed loop. The recommendation score gives more weight to repeatable drops.
+- **Gathering.** Your level and profession skill determine which routes fit. The hourly estimate combines the expected pace with the value of the resources. Skinning also counts the creature's regular loot.
+- **Crafting.** Gold Trail compares the expected proceeds from a batch with the cost of replacing its materials. It uses vendor offers and Auctionator quotes when available. Profession rank, specialization, learned recipes, cooldowns, and available gold determine what you can craft and how many. The addon also shows potential profit for unlearned recipes.
+
+The addon ships with snapshots derived from WoW Forever loot observations, with labeled Classic 1.12 estimates where needed. Optional integrations add NPC positions from QuestieDB for Forever and recipe data from SkillUp Forever. The game supplies character and vendor data. The [game knowledge base](memory-bank/README.md#game-knowledge-base) lists the sources, including Wowhead as a reference for checking individual records.
 
 ## Architecture
 
@@ -60,3 +80,7 @@ foreach ($suite in Get-ChildItem tests -Filter '*.lua') {
 ```
 
 The Lua suites exercise ranking, crafting, and UI behavior with simulated WoW APIs. The Node.js tests exercise the data importers with fixtures. Clipboard behavior and auction and mailbox events still need verification in the live client. [In-game checks](memory-bank/activeContext.md#in-game-checks)
+
+## License
+
+Gold Trail is distributed under the [MIT License](LICENSE).

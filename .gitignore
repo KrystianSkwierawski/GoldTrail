@@ -1,0 +1,9 @@
+# Visual Studio workspace state
+/.vs/
+
+# Local dependencies and release packages
+/node_modules/
+/dist/
+
+# Temporary files left by interrupted data imports
+*.goldtrail-sync.tmp

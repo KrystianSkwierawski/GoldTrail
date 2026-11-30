@@ -2,10 +2,15 @@ GOLD TRAIL • WoW Forever
 
 Getting started
 
-1. If installing from a ZIP archive, extract the GoldTrail folder into
-   _forever_\Interface\AddOns. Launch WoW Forever and check that Gold Trail,
-   QuestieDB for Forever, and Auctionator are enabled under AddOns on the
-   character selection screen.
+1. Download GoldTrail-1.5.0.zip under Assets at
+   https://github.com/KrystianSkwierawski/GoldTrail/releases/tag/1.5.0
+   or run this command from the repository root in Windows PowerShell:
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\build-release.ps1
+   The script writes the ZIP to dist\ using the version in GoldTrail.toc.
+   Extract either ZIP into _forever_\Interface\AddOns
+   so that GoldTrail\GoldTrail.toc is under AddOns. Launch WoW Forever
+   and enable Gold Trail under AddOns on the character selection screen.
+   QuestieDB for Forever and Auctionator are optional.
 2. Log in and open each of your crafting profession windows to refresh
    the recipes and cooldowns the game reports for your character.
    Enable SkillUp Forever for the wider WoW Forever catalog, including
